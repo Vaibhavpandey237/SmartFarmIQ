@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   Upload, CheckCircle2, RefreshCw, Activity, ShieldAlert, 
   ShoppingCart, ExternalLink, AlertCircle, XCircle, Info, Sprout,
@@ -13,7 +13,14 @@ import {
   CROP_KNOWLEDGE_BASE 
 } from '../../services/plantVisionService';
 import { detectLeafDiseaseYolo } from '../../services/api';
+import {
+  resolveVerifiedPrescription,
+  calculateDosage
+} from '../../services/pesticidePrescriptionService';
 import YoloDetectionOverlay from './YoloDetectionOverlay';
+import PesticidePrescriptionCard from './PesticidePrescriptionCard';
+import DosageCalculatorCard from './DosageCalculatorCard';
+import TreatmentSpeechPlayer from './TreatmentSpeechPlayer';
 
 export default function DiagnosisView({ 
   onDiagnosisComplete,
@@ -44,6 +51,40 @@ export default function DiagnosisView({
   const [useGeminiVision, setUseGeminiVision] = useState(() => !!localStorage.getItem('gemini_api_key'));
   const [showAiConfig, setShowAiConfig] = useState(false);
   const [activeEngine, setActiveEngine] = useState('edge'); // 'edge' or 'gemini'
+
+  // Dosage Calculator state
+  const [landArea, setLandArea] = useState('1');
+  const [areaUnit, setAreaUnit] = useState('acres');
+  const [waterMode, setWaterMode] = useState('per_unit'); // 'per_unit' | 'total'
+  const [waterPerUnit, setWaterPerUnit] = useState('200');
+  const [totalWaterOverride, setTotalWaterOverride] = useState('200');
+
+  // Verified CIBRC Prescription & Live Dosage Calculation
+  const prescription = useMemo(() => resolveVerifiedPrescription(result), [result]);
+
+  useEffect(() => {
+    if (prescription?.dosageSpec) {
+      const defaultRate =
+        areaUnit === 'hectares'
+          ? prescription.dosageSpec.defaultWaterPerHectare || 500
+          : prescription.dosageSpec.defaultWaterPerAcre || 200;
+      setWaterPerUnit(String(defaultRate));
+      const numericArea = Math.max(0, Number(landArea) || 0);
+      setTotalWaterOverride(String(Math.round(numericArea * defaultRate)));
+    }
+  }, [prescription?.cropKey, prescription?.diseaseKey, areaUnit]);
+
+  const dosageCalc = useMemo(() => {
+    if (!prescription?.dosageVerified || !prescription?.dosageSpec) return null;
+    return calculateDosage({
+      dosageSpec: prescription.dosageSpec,
+      landArea,
+      areaUnit,
+      waterPerUnit,
+      waterMode,
+      totalWaterOverride
+    });
+  }, [prescription, landArea, areaUnit, waterPerUnit, waterMode, totalWaterOverride]);
 
   useEffect(() => {
     if (geminiApiKey) {
@@ -863,45 +904,31 @@ export default function DiagnosisView({
               <YoloDetectionOverlay imageUrl={previewUrl} yoloData={yoloData} />
             )}
 
-            {/* PRESCRIBED CHEMICAL PESTICIDE & DOSAGE CARD (CIBRC Approved) */}
-            {result.pesticideRecommendation && (
-              <div style={{ marginTop: '1.25rem', padding: '1rem', background: 'rgba(239, 68, 68, 0.06)', border: '1px solid rgba(239, 68, 68, 0.25)', borderRadius: '10px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
-                  <Beaker size={18} color="#EF4444" />
-                  <h4 style={{ fontSize: '0.95rem', fontWeight: 700, color: '#DC2626', margin: 0 }}>
-                    Prescribed CIBRC Chemical Treatment (रासायनिक उपचार)
-                  </h4>
-                </div>
-                <div style={{ fontSize: '0.86rem', display: 'flex', flexDirection: 'column', gap: '0.3rem', marginTop: '0.4rem' }}>
-                  <p>🧪 <strong>Formulation:</strong> {result.pesticideRecommendation.chemicalName}</p>
-                  <p>🏷️ <strong>Recommended Brand:</strong> {result.pesticideRecommendation.brandName}</p>
-                  <p>💧 <strong>Exact Dilution Dosage:</strong> <span style={{ color: 'var(--accent-green)', fontWeight: 700 }}>{result.pesticideRecommendation.dosage}</span></p>
-                  <p>📋 <strong>Application Protocol:</strong> {result.pesticideRecommendation.applicationMethod}</p>
-                  <p style={{ fontSize: '0.78rem', color: '#B45309' }}>
-                    ⏱️ <strong>Pre-Harvest Interval (PHI):</strong> {result.pesticideRecommendation.safetyInterval}
-                  </p>
-                </div>
-              </div>
-            )}
+            {/* VOICE TREATMENT GUIDE (ENGLISH & HINDI TTS WITH LIVE HIGHLIGHTING) */}
+            <TreatmentSpeechPlayer
+              result={result}
+              prescription={prescription}
+              dosageCalc={dosageCalc}
+            />
 
-            {/* ORGANIC / BIO-CONTROL ALTERNATIVE */}
-            {result.organicTreatment && (
-              <div style={{ marginTop: '0.85rem', padding: '0.9rem', background: 'rgba(16, 185, 129, 0.06)', border: '1px solid rgba(16, 185, 129, 0.25)', borderRadius: '10px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
-                  <ShieldCheck size={18} color="var(--accent-green)" />
-                  <h4 style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--accent-green)', margin: 0 }}>
-                    Organic & Biological Control (जैविक व प्राकृतिक उपचार)
-                  </h4>
-                </div>
-                <div style={{ fontSize: '0.84rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <p>🌿 <strong>Bio-Agent:</strong> {result.organicTreatment.name}</p>
-                  <p>📏 <strong>Dosage & Method:</strong> {result.organicTreatment.dosage}</p>
-                  {result.organicTreatment.preparation && (
-                    <p style={{ color: 'var(--text-muted)' }}>💡 {result.organicTreatment.preparation}</p>
-                  )}
-                </div>
-              </div>
-            )}
+            {/* VERIFIED CIBRC PESTICIDE RECOMMENDATION, SAFETY & ORGANIC ALTERNATIVES */}
+            <PesticidePrescriptionCard prescription={prescription} />
+
+            {/* DEDICATED DOSAGE CALCULATOR CARD */}
+            <DosageCalculatorCard
+              prescription={prescription}
+              landArea={landArea}
+              onLandAreaChange={setLandArea}
+              areaUnit={areaUnit}
+              onAreaUnitChange={setAreaUnit}
+              waterPerUnit={waterPerUnit}
+              onWaterPerUnitChange={setWaterPerUnit}
+              waterMode={waterMode}
+              onWaterModeChange={setWaterMode}
+              totalWaterOverride={totalWaterOverride}
+              onTotalWaterOverrideChange={setTotalWaterOverride}
+              dosageCalc={dosageCalc}
+            />
 
             {/* ACTIONABLE STEPS */}
             <h4 style={{ fontSize: '0.95rem', margin: '1.25rem 0 0.5rem', color: 'var(--accent-teal)' }}>
