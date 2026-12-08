@@ -2,6 +2,14 @@ import React from 'react';
 import { Calculator, Droplets, FlaskConical, AlertTriangle, ShieldCheck } from 'lucide-react';
 import { DOSAGE_UNVERIFIED_MESSAGE } from '../../data/cibrcPesticides';
 
+const SUB_ACRE_PRESETS = [
+  { label: '0.10 Acre', value: '0.1', unit: 'acres' },
+  { label: '0.25 Acre', value: '0.25', unit: 'acres' },
+  { label: '0.50 Acre', value: '0.5', unit: 'acres' },
+  { label: '0.75 Acre', value: '0.75', unit: 'acres' },
+  { label: '1 Acre', value: '1', unit: 'acres' }
+];
+
 export default function DosageCalculatorCard({
   prescription,
   landArea,
@@ -17,6 +25,29 @@ export default function DosageCalculatorCard({
   dosageCalc
 }) {
   if (!prescription) return null;
+
+  const isHectare = areaUnit === 'hectares';
+
+  const handlePresetClick = (preset) => {
+    if (areaUnit !== preset.unit) {
+      onAreaUnitChange(preset.unit);
+    }
+    onLandAreaChange(preset.value);
+  };
+
+  const renderAreaEquivalence = () => {
+    if (!dosageCalc) return null;
+    if (areaUnit === 'acres') {
+      if (dosageCalc.landArea > 0 && dosageCalc.landArea < 1) {
+        return `≈ ${dosageCalc.areaInCents} cents / dismil (${dosageCalc.areaInHectares} ha)`;
+      }
+      return `≈ ${dosageCalc.areaInHectares} hectares (${dosageCalc.areaInCents} cents)`;
+    }
+    if (areaUnit === 'hectares') {
+      return `≈ ${dosageCalc.areaInAcres} acres`;
+    }
+    return `≈ ${dosageCalc.areaInAcres} acres (${dosageCalc.areaInHectares} ha)`;
+  };
 
   return (
     <div className="rx-card rx-card-calculator">
@@ -68,15 +99,15 @@ export default function DosageCalculatorCard({
 
           {/* Interactive Farmer Inputs */}
           <div className="rx-calc-inputs-grid">
-            {/* Land Area + Unit */}
+            {/* Land Area + Sub-Acre Unit Options */}
             <div className="rx-calc-field">
-              <label htmlFor="calc-land-area">Land Area (खेत का क्षेत्रफल)</label>
+              <label htmlFor="calc-land-area">Land Area (खेत / प्लॉट का क्षेत्रफल)</label>
               <div className="rx-calc-input-group">
                 <input
                   id="calc-land-area"
                   type="number"
-                  min="0.1"
-                  step="0.1"
+                  min="0.01"
+                  step="any"
                   value={landArea}
                   onChange={(e) => onLandAreaChange(e.target.value)}
                   className="rx-calc-input"
@@ -90,16 +121,32 @@ export default function DosageCalculatorCard({
                   aria-label="Area unit"
                 >
                   <option value="acres">Acres (एकड़)</option>
+                  <option value="cents">Cents / Dismil (सेंट)</option>
+                  <option value="sqft">Sq. Feet (वर्ग फुट)</option>
+                  <option value="sqm">Sq. Meters (वर्ग मी.)</option>
                   <option value="hectares">Hectares (हेक्टेयर)</option>
                 </select>
               </div>
-              {dosageCalc && (
-                <span className="rx-calc-hint">
-                  ≈ {areaUnit === 'acres'
-                    ? `${dosageCalc.areaInHectares} hectares`
-                    : `${dosageCalc.areaInAcres} acres`}
-                </span>
-              )}
+
+              {/* Quick Sub-Acre Presets */}
+              <div className="rx-calc-presets" role="group" aria-label="Sub-acre quick presets">
+                {SUB_ACRE_PRESETS.map((preset) => {
+                  const isActive =
+                    areaUnit === preset.unit && Number(landArea) === Number(preset.value);
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      className={`rx-calc-preset-btn ${isActive ? 'active' : ''}`}
+                      onClick={() => handlePresetClick(preset)}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {dosageCalc && <span className="rx-calc-hint">{renderAreaEquivalence()}</span>}
             </div>
 
             {/* Water Volume Mode & Input */}
@@ -108,14 +155,14 @@ export default function DosageCalculatorCard({
                 <label htmlFor="calc-water-input">
                   {waterMode === 'total'
                     ? 'Total Water Quantity (कुल पानी — Litres)'
-                    : `Water Quantity (Litres / ${areaUnit === 'hectares' ? 'Hectare' : 'Acre'})`}
+                    : `Water Quantity (Litres / ${isHectare ? 'Hectare' : 'Acre'})`}
                 </label>
                 <button
                   type="button"
                   className="rx-calc-mode-toggle"
                   onClick={() => onWaterModeChange(waterMode === 'per_unit' ? 'total' : 'per_unit')}
                 >
-                  {waterMode === 'per_unit' ? 'Enter Total L' : `Use L/${areaUnit === 'hectares' ? 'ha' : 'acre'}`}
+                  {waterMode === 'per_unit' ? 'Enter Total L' : `Use L/${isHectare ? 'ha' : 'acre'}`}
                 </button>
               </div>
               <div className="rx-calc-input-group">
@@ -123,7 +170,7 @@ export default function DosageCalculatorCard({
                   id="calc-water-input"
                   type="number"
                   min="1"
-                  step="10"
+                  step="any"
                   value={waterMode === 'total' ? totalWaterOverride : waterPerUnit}
                   onChange={(e) =>
                     waterMode === 'total'
@@ -134,9 +181,7 @@ export default function DosageCalculatorCard({
                   aria-label="Water quantity in litres"
                 />
                 <span className="rx-calc-unit-addon">
-                  {waterMode === 'total'
-                    ? 'Litres (L)'
-                    : `L / ${areaUnit === 'hectares' ? 'ha' : 'acre'}`}
+                  {waterMode === 'total' ? 'Litres (L)' : `L / ${isHectare ? 'ha' : 'acre'}`}
                 </span>
               </div>
               <span className="rx-calc-hint">
@@ -174,7 +219,7 @@ export default function DosageCalculatorCard({
                     {dosageCalc.totalWaterLitres.toLocaleString()} Litres (L)
                   </strong>
                   <span className="rx-calc-result-sub">
-                    For {dosageCalc.landArea} {dosageCalc.areaUnit} (~{dosageCalc.knapsackTanks} tanks of{' '}
+                    For {dosageCalc.landArea} {dosageCalc.areaUnitLabel} (~{dosageCalc.knapsackTanks} tanks of{' '}
                     {dosageCalc.tankSizeLitres} L @ {dosageCalc.dosePer16LTank}/tank)
                   </span>
                 </div>
@@ -186,4 +231,3 @@ export default function DosageCalculatorCard({
     </div>
   );
 }
-

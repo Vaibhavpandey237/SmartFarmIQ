@@ -5,6 +5,17 @@ import {
 } from '../data/cibrcPesticides.js';
 
 const ACRES_PER_HECTARE = 2.47105;
+const SQFT_PER_ACRE = 43560;
+const SQM_PER_ACRE = 4046.8564224;
+const CENTS_PER_ACRE = 100;
+
+export const AREA_UNIT_CONFIG = {
+  acres: { label: 'Acres', labelHi: 'एकड़', toAcres: (v) => v },
+  hectares: { label: 'Hectares', labelHi: 'हेक्टेयर', toAcres: (v) => v * ACRES_PER_HECTARE },
+  cents: { label: 'Cents / Dismil', labelHi: 'सेंट / डिसमिल', toAcres: (v) => v / CENTS_PER_ACRE },
+  sqft: { label: 'Sq. Feet', labelHi: 'वर्ग फुट', toAcres: (v) => v / SQFT_PER_ACRE },
+  sqm: { label: 'Sq. Meters', labelHi: 'वर्ग मीटर', toAcres: (v) => v / SQM_PER_ACRE }
+};
 
 /**
  * Normalize crop & condition strings from Edge ML, Gemini Vision, or backend API
@@ -251,14 +262,17 @@ export function calculateDosage({
   }
 
   const area = Math.max(0, Number(landArea) || 0);
-  const areaInAcres = areaUnit === 'hectares' ? area * ACRES_PER_HECTARE : area;
-  const areaInHectares = areaUnit === 'hectares' ? area : area / ACRES_PER_HECTARE;
+  const unitCfg = AREA_UNIT_CONFIG[areaUnit] || AREA_UNIT_CONFIG.acres;
+  const areaInAcres = unitCfg.toAcres(area);
+  const areaInHectares = areaInAcres / ACRES_PER_HECTARE;
+  const areaInCents = areaInAcres * CENTS_PER_ACRE;
 
   const waterRate = Math.max(0, Number(waterPerUnit) || 0);
+  const effectiveAreaForWaterRate = areaUnit === 'hectares' ? areaInHectares : areaInAcres;
   const totalWaterLitres =
     waterMode === 'total'
       ? Math.max(0, Number(totalWaterOverride) || 0)
-      : Number((area * waterRate).toFixed(1));
+      : Number((effectiveAreaForWaterRate * waterRate).toFixed(1));
 
   const totalPesticideRaw = totalWaterLitres * dosageSpec.ratePerLitre;
   const formattedPesticide = formatPesticideAmount(totalPesticideRaw, dosageSpec.unit);
@@ -271,8 +285,11 @@ export function calculateDosage({
   return {
     landArea: area,
     areaUnit,
-    areaInAcres: Number(areaInAcres.toFixed(2)),
-    areaInHectares: Number(areaInHectares.toFixed(2)),
+    areaUnitLabel: unitCfg.label,
+    areaUnitLabelHi: unitCfg.labelHi,
+    areaInAcres: Number(areaInAcres.toFixed(3)),
+    areaInHectares: Number(areaInHectares.toFixed(3)),
+    areaInCents: Number(areaInCents.toFixed(1)),
     waterMode,
     waterPerUnit: waterRate,
     totalWaterLitres,
@@ -385,11 +402,12 @@ export function buildSpeechSegments({ result, prescription, dosageCalc, lang = '
     .map((b) => `${b.brandName} (${b.manufacturer})`)
     .join(', ');
 
+  const areaUnitEn = dosageCalc?.areaUnitLabel || dosageCalc?.areaUnit || 'acres';
   const dosageTextEn = dosageCalc
-    ? `Verified label dosage is ${prescription.dosageSpec.displayText}. For ${dosageCalc.landArea} ${dosageCalc.areaUnit} using ${dosageCalc.totalWaterLitres} litres of water, mix ${dosageCalc.formattedPesticide} of ${prescription.pesticideName}. That equals ${dosageCalc.dosePer16LTank} per 16 litre tank.`
+    ? `Verified label dosage is ${prescription.dosageSpec.displayText}. For ${dosageCalc.landArea} ${areaUnitEn} using ${dosageCalc.totalWaterLitres} litres of water, mix ${dosageCalc.formattedPesticide} of ${prescription.pesticideName}. That equals ${dosageCalc.dosePer16LTank} per 16 litre tank.`
     : `Verified label dosage is ${prescription.dosageSpec.displayText}.`;
 
-  const areaUnitHi = dosageCalc?.areaUnit === 'hectares' ? 'हेक्टेयर' : 'एकड़';
+  const areaUnitHi = dosageCalc?.areaUnitLabelHi || (dosageCalc?.areaUnit === 'hectares' ? 'हेक्टेयर' : 'एकड़');
   const dosageTextHi = dosageCalc
     ? `प्रमाणित खुराक ${prescription.dosageSpec.displayTextHi} है। ${dosageCalc.landArea} ${areaUnitHi} खेत और ${dosageCalc.totalWaterLitres} लीटर पानी के लिए कुल ${dosageCalc.formattedPesticide} दवा मिलाएं। प्रति 16 लीटर टंकी में ${dosageCalc.dosePer16LTank} दवा डालें।`
     : `प्रमाणित खुराक ${prescription.dosageSpec.displayTextHi} है।`;

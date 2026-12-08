@@ -64,15 +64,15 @@ export default function DiagnosisView({
 
   useEffect(() => {
     if (prescription?.dosageSpec) {
-      const defaultRate =
-        areaUnit === 'hectares'
-          ? prescription.dosageSpec.defaultWaterPerHectare || 500
-          : prescription.dosageSpec.defaultWaterPerAcre || 200;
+      const isHectare = areaUnit === 'hectares';
+      const defaultRate = isHectare
+        ? prescription.dosageSpec.defaultWaterPerHectare || 500
+        : prescription.dosageSpec.defaultWaterPerAcre || 200;
       setWaterPerUnit(String(defaultRate));
       const numericArea = Math.max(0, Number(landArea) || 0);
       setTotalWaterOverride(String(Math.round(numericArea * defaultRate)));
     }
-  }, [prescription?.cropKey, prescription?.diseaseKey, areaUnit]);
+  }, [prescription?.cropKey, prescription?.diseaseKey, areaUnit === 'hectares']);
 
   const dosageCalc = useMemo(() => {
     if (!prescription?.dosageVerified || !prescription?.dosageSpec) return null;

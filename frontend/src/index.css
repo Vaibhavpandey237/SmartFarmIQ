@@ -2836,3 +2836,33 @@ body {
     margin-left: 0;
   }
 }
+
+.rx-calc-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+}
+
+.rx-calc-preset-btn {
+  border: 1px solid var(--bg-card-border);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.22rem 0.5rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.rx-calc-preset-btn:hover {
+  border-color: var(--accent-teal);
+  color: var(--text-main);
+}
+
+.rx-calc-preset-btn.active {
+  background: rgba(20, 184, 166, 0.18);
+  border-color: var(--accent-teal);
+  color: var(--accent-teal);
+  font-weight: 700;
+}
