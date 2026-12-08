@@ -1917,6 +1917,7 @@ export async function validatePlantLeafImage(imageFile) {
         let soilTonePixels = 0;
         let flatUiPixels = 0;
         let foliageTexturedPixels = 0;
+        const foliageShadeSet = new Set();
 
         let minX = sampleSize, maxX = 0, minY = sampleSize, maxY = 0;
 
@@ -1963,6 +1964,7 @@ export async function validatePlantLeafImage(imageFile) {
             const isGreen = !isUiMintOrCyan && excessGreen > 14 && g > r + 8 && g > b + 10 && g >= 35 && g <= 230;
             if (isGreen) {
               chlorophyllGreenPixels++;
+              foliageShadeSet.add(((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3));
               if (neighborDelta > 8) foliageTexturedPixels++;
               if (x < minX) minX = x;
               if (x > maxX) maxX = x;
@@ -2061,6 +2063,7 @@ export async function validatePlantLeafImage(imageFile) {
         const lacksChlorophyll = greenRatio < 0.06 && yellowRatio < 0.14;
         const looksLikeScreenshotOrGraphic =
           (flatUiRatio > 0.78 && foliageTextureRatio < 0.12) ||
+          (foliageShadeSet.size < 10 && greenRatio >= 0.06) ||
           (backdropRatio > 0.55 && greenRatio < 0.14);
 
         if (totalFoliageRatio < 0.16 || lacksChlorophyll || looksLikeScreenshotOrGraphic) {

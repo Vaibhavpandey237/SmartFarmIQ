@@ -17,7 +17,6 @@ import {
   resolveVerifiedPrescription,
   calculateDosage
 } from '../../services/pesticidePrescriptionService';
-import { drawRealisticSampleLeaf } from '../../utils/sampleLeafRenderer';
 import YoloDetectionOverlay from './YoloDetectionOverlay';
 import PesticidePrescriptionCard from './PesticidePrescriptionCard';
 import DosageCalculatorCard from './DosageCalculatorCard';
@@ -180,124 +179,46 @@ export default function DiagnosisView({
     }, 'image/jpeg', 0.94);
   };
 
-  // Quick Demo Leaf Samples for Testing Without Camera
-  const demoSamples = [
-    { label: 'Tomato (टमाटर)', name: 'Tomato', crop: 'tomato', condition: 'early_blight', icon: '🍅' },
-    { label: 'Potato (आलू)', name: 'Potato', crop: 'potato', condition: 'late_blight', icon: '🥔' },
-    { label: 'Mango (आम)', name: 'Mango', crop: 'mango', condition: 'anthracnose', icon: '🥭' },
-    { label: 'Banana (केला)', name: 'Banana', crop: 'banana', condition: 'sigatoka', icon: '🍌' },
-    { label: 'Rice (धान)', name: 'Rice', crop: 'rice', condition: 'leaf_blast', icon: '🌾' },
-    { label: 'Wheat (गेहूं)', name: 'Wheat', crop: 'wheat', condition: 'stripe_rust', icon: '🌾' },
-    { label: 'Citrus (नींबू)', name: 'Citrus', crop: 'citrus', condition: 'citrus_canker', icon: '🍊' },
-    { label: 'Rose (गुलाब)', name: 'Rose', crop: 'rose', condition: 'black_spot', icon: '🌹' },
-    { label: 'Sugarcane (गन्ना)', name: 'Sugarcane', crop: 'sugarcane', condition: 'red_rot', icon: '🎋' },
-    { label: 'Neem (नीम)', name: 'Neem', crop: 'neem', condition: 'healthy', icon: '🌿' },
-    { label: 'Chilli (मिर्च)', name: 'Chilli', crop: 'pepper', condition: 'leaf_curl', icon: '🌶️' },
-    { label: 'Onion (प्याज)', name: 'Onion', crop: 'onion', condition: 'purple_blotch', icon: '🧅' },
-  ];
-
-  const handleSelectDemoSample = (sample) => {
-    setImageError('');
-    setImageErrorDetails('');
-    setResult(null);
-    setYoloData(null);
-    setTargetCrop(sample.crop);
-
-    // Render a realistic botanical leaf preview with veins and symptoms
-    const canvas = document.createElement('canvas');
-    drawRealisticSampleLeaf(canvas, sample);
-
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
-    setPreviewUrl(dataUrl);
-
-    // Convert canvas to a real image file for user to analyze on button click
-    canvas.toBlob((blob) => {
-      if (blob) {
-        const dummyFile = new File([blob], `${sample.crop}_sample_leaf.jpg`, { type: 'image/jpeg' });
-        dummyFile._sampleCondition = sample.condition;
-        dummyFile._sampleCrop = sample.crop;
-        dummyFile._sampleName = sample.name;
-        setSelectedFile(dummyFile);
-      }
-    }, 'image/jpeg', 0.94);
-    // Notice: NO auto diagnosis here! User must click "Run AI Diagnosis & Treatment".
-  };
-
   const handleFileSelect = async (file) => {
     setImageError('');
     setImageErrorDetails('');
     setResult(null);
     setYoloData(null);
-    if (file && file.type.startsWith('image/')) {
-      setSelectedFile(file);
-      setPreviewUrl(URL.createObjectURL(file));
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setSelectedFile(null);
+      setPreviewUrl(null);
+      setImageError('अमान्य फाइल: कृपया केवल पौधे के पत्ते की इमेज (JPG, PNG, WEBP) अपलोड करें।');
+      setImageErrorDetails('Only real plant leaf image files are accepted for AI diagnosis.');
+      return;
+    }
 
-      // Quick proactive check to warn user immediately if a portrait/non-plant is uploaded
-      try {
-        const check = await validatePlantLeafImage(file);
-        if (!check.isValid) {
-          setImageError(check.message);
-          setImageErrorDetails(check.subMessage || '');
-        }
-      } catch (e) {
-        // Continue and re-validate on Analyze click
+    setSelectedFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+
+    // Proactive check to reject non-plant images immediately upon upload
+    try {
+      const check = await validatePlantLeafImage(file);
+      if (!check.isValid) {
+        setImageError(check.message);
+        setImageErrorDetails(check.subMessage || '');
       }
+    } catch (e) {
+      // Re-validated strictly on Analyze click
     }
   };
 
   const handleAnalyze = async () => {
-    if (!selectedFile) return;
+    if (!selectedFile) {
+      setImageError('कृपया पहले असली पौधे के पत्ते की फोटो अपलोड करें या कैमरे से खींचें।');
+      setImageErrorDetails('No plant leaf photo uploaded. Please upload or capture a real leaf image first.');
+      return;
+    }
     setLoading(true);
     setImageError('');
     setImageErrorDetails('');
     setResult(null);
     setYoloData(null);
-
-    // 0. If this is a demo sample leaf, validate foliage and process on demand
-    if (selectedFile._sampleCondition) {
-      const sampleValidation = await validatePlantLeafImage(selectedFile);
-      if (!sampleValidation.isValid) {
-        setImageError(sampleValidation.message);
-        setImageErrorDetails(sampleValidation.subMessage || '');
-        setLoading(false);
-        return;
-      }
-
-      await new Promise((r) => setTimeout(r, 650));
-      const sampleCond = selectedFile._sampleCondition;
-      const sampleCrop = selectedFile._sampleCrop || targetCrop;
-      const isHealthy = sampleCond === 'healthy';
-      const isRustSample = sampleCond.includes('rust');
-      const simulatedMetrics = isHealthy
-        ? { greenCoveragePct: 78.0, chlorosisYellowPct: 2.0, necrosisBrownPct: 1.0, rustOrangePct: 0.0, leafAspectRatio: 1.8 }
-        : { greenCoveragePct: 35.0, chlorosisYellowPct: 14.0, necrosisBrownPct: 18.0, rustOrangePct: isRustSample ? 6.0 : 0.0, leafAspectRatio: 1.8 };
-
-      const diagnosis = classifyExactCropAndDisease(selectedFile, sampleCrop, simulatedMetrics);
-      setResult(diagnosis);
-      setActiveEngine('edge');
-
-      setYoloData({
-        model_engine: 'YOLOv5 Multi-Lesion Vision Node',
-        total_lesions: isHealthy ? 0 : 2,
-        affected_area_pct: isHealthy ? 0 : 16.5,
-        dominant_disease: diagnosis.topPrediction || 'Foliar Lesion',
-        image_width: 400,
-        image_height: 300,
-        boxes: isHealthy ? [
-          { xmin: 75, ymin: 65, xmax: 335, ymax: 225, class_name: 'healthy_tissue', label: 'Healthy Leaf Tissue (स्वस्थ पत्ता)', color: '#10B981', confidence: 0.96, severity: 'None (Healthy)' }
-        ] : isRustSample ? [
-          { xmin: 125, ymin: 95, xmax: 265, ymax: 185, class_name: 'rust_pustule', label: `${diagnosis.cropName || 'Crop'} Rust Pustules`, color: '#EF4444', confidence: 0.91, severity: 'High' },
-          { xmin: 100, ymin: 120, xmax: 215, ymax: 205, class_name: 'chlorosis_halo', label: 'Chlorosis Halo (पीलापन)', color: '#EAB308', confidence: 0.85, severity: 'Moderate' }
-        ] : [
-          { xmin: 128, ymin: 102, xmax: 208, ymax: 164, class_name: 'foliar_lesion', label: `${diagnosis.cropName || 'Crop'} Lesion`, color: '#EF4444', confidence: 0.91, severity: 'High' },
-          { xmin: 222, ymin: 142, xmax: 292, ymax: 196, class_name: 'chlorosis_halo', label: 'Chlorosis Halo (पीलापन)', color: '#EAB308', confidence: 0.85, severity: 'Moderate' }
-        ]
-      });
-
-      if (onDiagnosisComplete) onDiagnosisComplete(diagnosis);
-      setLoading(false);
-      return;
-    }
 
     // 1. Client-Side Multi-Spectral ML Leaf Validation (Filters out portraits/non-plants)
     const validation = await validatePlantLeafImage(selectedFile);
@@ -547,44 +468,6 @@ export default function DiagnosisView({
           <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
             💡 <strong>Exact Crop Guarantee:</strong> Auto-Detect automatically identifies any random leaf via visual morphology and metadata. Or pick a species above to lock diagnosis.
           </p>
-        </div>
-
-        {/* QUICK SAMPLE LEAVES FOR TESTING WITHOUT CAMERA */}
-        <div style={{ marginBottom: '1.15rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem', flexWrap: 'wrap', gap: '0.25rem' }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--accent-teal)' }}>
-              🍃 Test with Sample Leaves (नमूना पत्ता लोड करें):
-            </span>
-            <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-              पत्ता चुनें, फिर नीचे 'Run AI Diagnosis' दबाएं
-            </span>
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-            {demoSamples.map((sample, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => handleSelectDemoSample(sample)}
-                style={{
-                  background: 'var(--input-bg)',
-                  border: '1px solid var(--bg-card-border)',
-                  color: 'var(--text-color)',
-                  borderRadius: '16px',
-                  padding: '0.25rem 0.6rem',
-                  fontSize: '0.76rem',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.3rem',
-                  transition: 'all 0.2s ease'
-                }}
-                onMouseEnter={(e) => e.currentTarget.style.borderColor = 'var(--accent-green)'}
-                onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--bg-card-border)'}
-              >
-                <span>{sample.icon}</span> {sample.label}
-              </button>
-            ))}
-          </div>
         </div>
 
         {imageError && (
@@ -1073,7 +956,7 @@ export default function DiagnosisView({
                   Awaiting Leaf Photo (पौधे के पत्ते की फोटो अपलोड करें)
                 </h3>
                 <p style={{ fontSize: '0.86rem', maxWidth: '440px', margin: '0 auto 1.25rem', lineHeight: 1.5 }}>
-                  AI द्वारा पत्ते की जांच के लिए पहले बाईं ओर <strong>Browse Files</strong>, <strong>Camera</strong>, या ऊपर से <strong>नमूना पत्ता</strong> चुनें। उसके बाद <strong>Run AI Diagnosis</strong> दबाएं।
+                  AI द्वारा पत्ते की जांच के लिए पहले बाईं ओर <strong>Browse Files / Gallery</strong>, <strong>Open Camera</strong>, या <strong>ESP32-CAM Live</strong> से असली पत्ते की फोटो अपलोड करें। उसके बाद <strong>Run AI Diagnosis</strong> दबाएं।
                 </p>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: 'var(--input-bg)', padding: '0.5rem 1rem', borderRadius: '8px', fontSize: '0.78rem', border: '1px solid var(--bg-card-border)' }}>
                   <span>1️⃣ फोटो अपलोड करें</span>
