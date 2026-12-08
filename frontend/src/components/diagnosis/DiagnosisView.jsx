@@ -17,6 +17,7 @@ import {
   resolveVerifiedPrescription,
   calculateDosage
 } from '../../services/pesticidePrescriptionService';
+import { drawRealisticSampleLeaf } from '../../utils/sampleLeafRenderer';
 import YoloDetectionOverlay from './YoloDetectionOverlay';
 import PesticidePrescriptionCard from './PesticidePrescriptionCard';
 import DosageCalculatorCard from './DosageCalculatorCard';
@@ -202,34 +203,11 @@ export default function DiagnosisView({
     setYoloData(null);
     setTargetCrop(sample.crop);
 
-    // Generate a stylized leaf canvas preview
+    // Render a realistic botanical leaf preview with veins and symptoms
     const canvas = document.createElement('canvas');
-    canvas.width = 400;
-    canvas.height = 300;
-    const ctx = canvas.getContext('2d');
-    
-    // Background gradient
-    const grad = ctx.createLinearGradient(0, 0, 400, 300);
-    grad.addColorStop(0, '#0F172A');
-    grad.addColorStop(1, '#1E293B');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 400, 300);
+    drawRealisticSampleLeaf(canvas, sample);
 
-    // Draw stylized leaf silhouette & emoji
-    ctx.font = '80px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(sample.icon, 200, 120);
-
-    ctx.font = 'bold 18px sans-serif';
-    ctx.fillStyle = '#10B981';
-    ctx.fillText(`${sample.name} Leaf Sample`, 200, 205);
-
-    ctx.font = '13px sans-serif';
-    ctx.fillStyle = '#94A3B8';
-    ctx.fillText('Sample photo loaded — Click "Run AI Diagnosis" below', 200, 235);
-
-    const dataUrl = canvas.toDataURL('image/jpeg');
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
     setPreviewUrl(dataUrl);
 
     // Convert canvas to a real image file for user to analyze on button click
@@ -241,7 +219,7 @@ export default function DiagnosisView({
         dummyFile._sampleName = sample.name;
         setSelectedFile(dummyFile);
       }
-    }, 'image/jpeg');
+    }, 'image/jpeg', 0.94);
     // Notice: NO auto diagnosis here! User must click "Run AI Diagnosis & Treatment".
   };
 
@@ -275,15 +253,24 @@ export default function DiagnosisView({
     setResult(null);
     setYoloData(null);
 
-    // 0. If this is a demo sample leaf, process on demand with realistic scan delay
+    // 0. If this is a demo sample leaf, validate foliage and process on demand
     if (selectedFile._sampleCondition) {
+      const sampleValidation = await validatePlantLeafImage(selectedFile);
+      if (!sampleValidation.isValid) {
+        setImageError(sampleValidation.message);
+        setImageErrorDetails(sampleValidation.subMessage || '');
+        setLoading(false);
+        return;
+      }
+
       await new Promise((r) => setTimeout(r, 650));
       const sampleCond = selectedFile._sampleCondition;
       const sampleCrop = selectedFile._sampleCrop || targetCrop;
       const isHealthy = sampleCond === 'healthy';
-      const simulatedMetrics = isHealthy 
+      const isRustSample = sampleCond.includes('rust');
+      const simulatedMetrics = isHealthy
         ? { greenCoveragePct: 78.0, chlorosisYellowPct: 2.0, necrosisBrownPct: 1.0, rustOrangePct: 0.0, leafAspectRatio: 1.8 }
-        : { greenCoveragePct: 35.0, chlorosisYellowPct: 14.0, necrosisBrownPct: 18.0, rustOrangePct: sampleCond.includes('rust') ? 6.0 : 0.0, leafAspectRatio: 1.8 };
+        : { greenCoveragePct: 35.0, chlorosisYellowPct: 14.0, necrosisBrownPct: 18.0, rustOrangePct: isRustSample ? 6.0 : 0.0, leafAspectRatio: 1.8 };
 
       const diagnosis = classifyExactCropAndDisease(selectedFile, sampleCrop, simulatedMetrics);
       setResult(diagnosis);
@@ -297,10 +284,13 @@ export default function DiagnosisView({
         image_width: 400,
         image_height: 300,
         boxes: isHealthy ? [
-          { xmin: 60, ymin: 50, xmax: 340, ymax: 250, class_name: 'healthy_tissue', label: 'Healthy Leaf Tissue (स्वस्थ पत्ता)', color: '#10B981', confidence: 0.96, severity: 'None (Healthy)' }
+          { xmin: 75, ymin: 65, xmax: 335, ymax: 225, class_name: 'healthy_tissue', label: 'Healthy Leaf Tissue (स्वस्थ पत्ता)', color: '#10B981', confidence: 0.96, severity: 'None (Healthy)' }
+        ] : isRustSample ? [
+          { xmin: 125, ymin: 95, xmax: 265, ymax: 185, class_name: 'rust_pustule', label: `${diagnosis.cropName || 'Crop'} Rust Pustules`, color: '#EF4444', confidence: 0.91, severity: 'High' },
+          { xmin: 100, ymin: 120, xmax: 215, ymax: 205, class_name: 'chlorosis_halo', label: 'Chlorosis Halo (पीलापन)', color: '#EAB308', confidence: 0.85, severity: 'Moderate' }
         ] : [
-          { xmin: 90, ymin: 70, xmax: 230, ymax: 180, class_name: 'foliar_lesion', label: `${diagnosis.cropName || 'Crop'} Lesion`, color: '#EF4444', confidence: 0.91, severity: 'High' },
-          { xmin: 210, ymin: 140, xmax: 320, ymax: 240, class_name: 'chlorosis_halo', label: 'Chlorosis Halo (पीलापन)', color: '#EAB308', confidence: 0.85, severity: 'Moderate' }
+          { xmin: 128, ymin: 102, xmax: 208, ymax: 164, class_name: 'foliar_lesion', label: `${diagnosis.cropName || 'Crop'} Lesion`, color: '#EF4444', confidence: 0.91, severity: 'High' },
+          { xmin: 222, ymin: 142, xmax: 292, ymax: 196, class_name: 'chlorosis_halo', label: 'Chlorosis Halo (पीलापन)', color: '#EAB308', confidence: 0.85, severity: 'Moderate' }
         ]
       });
 
@@ -817,7 +807,7 @@ export default function DiagnosisView({
           <button
             className="btn-primary"
             style={{ flex: 1, padding: '0.85rem', justifyContent: 'center' }}
-            disabled={!selectedFile || loading}
+            disabled={!selectedFile || loading || !!imageError}
             onClick={handleAnalyze}
           >
             {loading ? (
@@ -1002,6 +992,37 @@ export default function DiagnosisView({
         ) : (
           <div style={{ textAlign: 'center', padding: selectedFile ? '2.5rem 1.25rem' : '3.5rem 1.5rem', color: 'var(--text-muted)' }}>
             {selectedFile ? (
+              imageError ? (
+                <div>
+                  <div style={{ 
+                    width: '64px', 
+                    height: '64px', 
+                    borderRadius: '50%', 
+                    background: 'rgba(239, 68, 68, 0.12)', 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    justifyContent: 'center', 
+                    margin: '0 auto 1rem',
+                    border: '1px solid #EF4444'
+                  }}>
+                    <XCircle size={30} color="#EF4444" />
+                  </div>
+                  <h3 style={{ fontSize: '1.15rem', color: '#EF4444', fontWeight: 700, marginBottom: '0.4rem' }}>
+                    Invalid Photo: Plant Leaf Not Detected (पत्ती नहीं मिली)
+                  </h3>
+                  <p style={{ fontSize: '0.86rem', maxWidth: '420px', margin: '0 auto 1.25rem', lineHeight: 1.5 }}>
+                    {imageError}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleResetImage}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.65rem 1.2rem', fontSize: '0.9rem', fontWeight: 700, margin: '0 auto' }}
+                  >
+                    <RotateCcw size={16} /> Upload Another Leaf Photo
+                  </button>
+                </div>
+              ) : (
               <div>
                 <div style={{ 
                   width: '64px', 
@@ -1026,12 +1047,13 @@ export default function DiagnosisView({
                   type="button"
                   className="btn-primary"
                   onClick={handleAnalyze}
-                  disabled={loading}
+                  disabled={loading || !!imageError}
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.4rem', fontSize: '0.92rem', fontWeight: 700, margin: '0 auto' }}
                 >
                   <Activity size={18} /> Run AI Diagnosis & Treatment
                 </button>
               </div>
+              )
             ) : (
               <div>
                 <div style={{ 

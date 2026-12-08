@@ -1915,6 +1915,8 @@ export async function validatePlantLeafImage(imageFile) {
         let rustOrangePixels = 0;
         let studioBackdropPixels = 0;
         let soilTonePixels = 0;
+        let flatUiPixels = 0;
+        let foliageTexturedPixels = 0;
 
         let minX = sampleSize, maxX = 0, minY = sampleSize, maxY = 0;
 
@@ -1924,6 +1926,26 @@ export async function validatePlantLeafImage(imageFile) {
             const r = imgData[idx];
             const g = imgData[idx + 1];
             const b = imgData[idx + 2];
+
+            // Neighbor delta to distinguish real botanical foliage texture from flat UI screenshots/graphics
+            let neighborDelta = 0;
+            if (x + 1 < sampleSize) {
+              const rIdx = idx + 4;
+              neighborDelta +=
+                Math.abs(r - imgData[rIdx]) +
+                Math.abs(g - imgData[rIdx + 1]) +
+                Math.abs(b - imgData[rIdx + 2]);
+            }
+            if (y + 1 < sampleSize) {
+              const bIdx = idx + sampleSize * 4;
+              neighborDelta +=
+                Math.abs(r - imgData[bIdx]) +
+                Math.abs(g - imgData[bIdx + 1]) +
+                Math.abs(b - imgData[bIdx + 2]);
+            }
+            if (neighborDelta <= 4) {
+              flatUiPixels++;
+            }
 
             // 1. Human Skin Detection (YCbCr + Chromaticity Ellipse)
             const cb = -0.168736 * r - 0.331264 * g + 0.5 * b + 128;
@@ -1935,11 +1957,13 @@ export async function validatePlantLeafImage(imageFile) {
               skinPixels++;
             }
 
-            // 2. Chlorophyll Green Foliage (Healthy Leaf Tissue)
+            // 2. Chlorophyll Green Foliage (Healthy Leaf Tissue — excludes bright cyan/mint UI tones)
             const excessGreen = 2 * g - r - b;
-            const isGreen = excessGreen > 12 && g > r + 6 && g > b + 6 && g >= 35 && g <= 240;
+            const isUiMintOrCyan = (b > 175 && g > 195 && r > 175) || (b >= g - 4 && g > 130);
+            const isGreen = !isUiMintOrCyan && excessGreen > 14 && g > r + 8 && g > b + 10 && g >= 35 && g <= 230;
             if (isGreen) {
               chlorophyllGreenPixels++;
+              if (neighborDelta > 8) foliageTexturedPixels++;
               if (x < minX) minX = x;
               if (x > maxX) maxX = x;
               if (y < minY) minY = y;
@@ -1948,6 +1972,7 @@ export async function validatePlantLeafImage(imageFile) {
             // 3. Chlorosis Yellow (Leaf halo / mosaic / deficiency)
             else if (r >= 70 && g >= 70 && b <= 125 && Math.abs(r - g) <= 28 && g > b + 18) {
               chlorosisYellowPixels++;
+              if (neighborDelta > 8) foliageTexturedPixels++;
               if (x < minX) minX = x;
               if (x > maxX) maxX = x;
               if (y < minY) minY = y;
@@ -1962,7 +1987,7 @@ export async function validatePlantLeafImage(imageFile) {
               necroticBrownPixels++;
             }
 
-            // 6. Studio / Passport Neutral Backdrop
+            // 6. Studio / Passport Neutral Backdrop / White UI Card
             if ((r > 215 && g > 215 && b > 215) || (b > 180 && r > 160 && g > 160 && Math.abs(r - g) < 20)) {
               studioBackdropPixels++;
             }
@@ -1983,6 +2008,8 @@ export async function validatePlantLeafImage(imageFile) {
         const rustRatio = rustOrangePixels / totalPixels;
         const backdropRatio = studioBackdropPixels / totalPixels;
         const soilRatio = soilTonePixels / totalPixels;
+        const flatUiRatio = flatUiPixels / totalPixels;
+        const foliageTextureRatio = foliageTexturedPixels / Math.max(1, chlorophyllGreenPixels + chlorosisYellowPixels);
 
         const hasLeafBase = greenRatio >= 0.05 || yellowRatio >= 0.08;
         const effectiveBrown = hasLeafBase ? brownRatio : 0;
@@ -2030,13 +2057,18 @@ export async function validatePlantLeafImage(imageFile) {
           return;
         }
 
-        // Strict Rejection 3: Non-Plant Image
-        if (totalFoliageRatio < 0.15) {
+        // Strict Rejection 3: Non-Plant Image / Screenshot / Flat Graphic
+        const lacksChlorophyll = greenRatio < 0.06 && yellowRatio < 0.14;
+        const looksLikeScreenshotOrGraphic =
+          (flatUiRatio > 0.78 && foliageTextureRatio < 0.12) ||
+          (backdropRatio > 0.55 && greenRatio < 0.14);
+
+        if (totalFoliageRatio < 0.16 || lacksChlorophyll || looksLikeScreenshotOrGraphic) {
           resolve({
             isValid: false,
             code: 'NON_PLANT_IMAGE',
             message: 'अमान्य फोटो: इस फोटो में कोई पौधा या पत्ती नहीं मिली। कृपया केवल फसल या पौधे की पत्ती (Plant Leaf) की साफ फोटो अपलोड करें।',
-            subMessage: 'No crop leaf foliage detected. Please photograph crop leaves at close distance under good lighting.',
+            subMessage: 'No real plant leaf detected (screenshots, blank frames, and non-plant objects are rejected). Please upload a close-up photo of a crop leaf.',
             metrics
           });
           return;
@@ -2049,7 +2081,13 @@ export async function validatePlantLeafImage(imageFile) {
 
       } catch (err) {
         URL.revokeObjectURL(objectUrl);
-        resolve({ isValid: true, metrics: {} });
+        resolve({
+          isValid: false,
+          code: 'IMAGE_VALIDATION_ERROR',
+          message: 'फोटो की जांच करने में असमर्थ। कृपया पौधे की पत्ती की साफ PNG या JPG फोटो अपलोड करें।',
+          subMessage: 'Could not verify plant foliage in this image. Please upload a valid leaf photo.',
+          metrics: {}
+        });
       }
     };
 
