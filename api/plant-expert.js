@@ -135,12 +135,22 @@ async function fetchExternalPlantKnowledge(plantName, scientificName, question, 
     }
   }
 
-  // 3. Hindi Wikipedia lookup when Hindi is active
+  // 3. Exact Hindi Wikipedia lookup via English Wikipedia langlinks (avoids wrong search matches)
   if (lang === 'hi') {
-    const hiSearch = await fetchJsonWithTimeout(
-      `https://hi.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(plantName)}&srlimit=1&format=json&origin=*`
-    );
-    const hiTitle = hiSearch?.query?.search?.[0]?.title;
+    let hiTitle = null;
+    if (summaryData?.title) {
+      const langRes = await fetchJsonWithTimeout(
+        `https://en.wikipedia.org/w/api.php?action=query&prop=langlinks&lllang=hi&titles=${encodeURIComponent(summaryData.title)}&format=json&origin=*`
+      );
+      const pages = Object.values(langRes?.query?.pages || {});
+      hiTitle = pages?.[0]?.langlinks?.[0]?.['*'] || null;
+    }
+    if (!hiTitle && scientificName) {
+      const hiSearch = await fetchJsonWithTimeout(
+        `https://hi.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(scientificName)}&srlimit=1&format=json&origin=*`
+      );
+      hiTitle = hiSearch?.query?.search?.[0]?.title || null;
+    }
     if (hiTitle) {
       const hiSummary = await fetchJsonWithTimeout(
         `https://hi.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(hiTitle.replace(/\s+/g, '_'))}`
