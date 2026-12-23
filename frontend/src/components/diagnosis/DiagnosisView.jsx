@@ -21,6 +21,7 @@ import YoloDetectionOverlay from './YoloDetectionOverlay';
 import PesticidePrescriptionCard from './PesticidePrescriptionCard';
 import DosageCalculatorCard from './DosageCalculatorCard';
 import TreatmentSpeechPlayer from './TreatmentSpeechPlayer';
+import PlantExpertChat from './PlantExpertChat';
 
 export default function DiagnosisView({ 
   onDiagnosisComplete,
@@ -782,6 +783,15 @@ export default function DiagnosisView({
               result={result}
               prescription={prescription}
               dosageCalc={dosageCalc}
+            />
+
+            {/* OPEN-ENDED AI PLANT EXPERT CHATBOT (VOICE + TEXT, HINDI / ENGLISH / HINGLISH) */}
+            <PlantExpertChat
+              result={result}
+              prescription={prescription}
+              dosageCalc={dosageCalc}
+              userApiKey={geminiApiKey}
+              onUpdateApiKey={setGeminiApiKey}
             />
 
             {/* VERIFIED CIBRC PESTICIDE RECOMMENDATION, SAFETY & ORGANIC ALTERNATIVES */}

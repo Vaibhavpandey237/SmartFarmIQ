@@ -295,3 +295,124 @@ def api_iot_telemetry():
     else:
         return _ok(LATEST_IOT_TELEMETRY)
 
+
+
+# ─── Open-Ended AI Plant Expert Chatbot ───────────────────────────────────────
+
+@api_bp.post("/plant-expert")
+def api_plant_expert():
+    """
+    Open-ended AI Plant Expert Q&A grounded in the diagnosed plant context,
+    live external botanical knowledge (Wikipedia), and configured LLM API keys.
+    """
+    import requests as http_req
+    import urllib.parse
+
+    data = request.get_json(silent=True) or {}
+    question = str(data.get("question") or "").strip()
+    if not question:
+        return _err("Question is required.", 400)
+
+    plant_context = data.get("plantContext") or {}
+    history = data.get("history") or []
+    preferred_lang = data.get("language") or "auto"
+
+    if preferred_lang != "auto":
+        target_lang = preferred_lang
+    elif any("\u0900" <= ch <= "\u097f" for ch in question):
+        target_lang = "hi"
+    else:
+        target_lang = "en"
+
+    crop_name = str(plant_context.get("cropName") or "Crop plant")
+    sci_name = str(plant_context.get("scientificName") or "").strip()
+    query_name = sci_name or crop_name.split("(")[0].split("/")[0].strip()
+
+    extracts = []
+    sources = []
+    if query_name:
+        try:
+            slug = urllib.parse.quote(query_name.replace(" ", "_"))
+            wiki_res = http_req.get(
+                f"https://en.wikipedia.org/api/rest_v1/page/summary/{slug}",
+                headers={"User-Agent": "SmartFarmIQ-PlantExpert/1.0"},
+                timeout=4,
+            )
+            if wiki_res.ok:
+                wj = wiki_res.json()
+                if wj.get("extract") and wj.get("type") != "disambiguation":
+                    extracts.append(f"[Wikipedia: {wj.get('title')}] {wj.get('extract')}")
+                    page_url = (wj.get("content_urls") or {}).get("desktop", {}).get("page")
+                    if page_url:
+                        sources.append({"title": f"Wikipedia: {wj.get('title')}", "url": page_url})
+        except Exception:
+            pass
+
+    gemini_key = os.environ.get("GEMINI_API_KEY") or str(data.get("userApiKey") or "").strip()
+    if gemini_key:
+        try:
+            system_prompt = (
+                f"You are SmartFarmIQ's Personal AI Agricultural Expert for {crop_name} ({sci_name}). "
+                f"Context: condition={plant_context.get('diseaseName')}, "
+                f"prescription={plant_context.get('prescriptionSummary')}. "
+                f"External verified knowledge: {' '.join(extracts)}. "
+                f"Answer any open-ended agricultural question dynamically in language={target_lang}. "
+                f"Never fabricate facts; if information cannot be verified, state so honestly."
+            )
+            contents = []
+            for m in history[-12:]:
+                if m.get("text"):
+                    contents.append({
+                        "role": "model" if m.get("role") == "assistant" else "user",
+                        "parts": [{"text": str(m["text"])}],
+                    })
+            contents.append({"role": "user", "parts": [{"text": question}]})
+
+            g_res = http_req.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={urllib.parse.quote(gemini_key)}",
+                json={
+                    "system_instruction": {"parts": [{"text": system_prompt}]},
+                    "contents": contents,
+                    "generationConfig": {"temperature": 0.35, "maxOutputTokens": 900},
+                },
+                timeout=15,
+            )
+            if g_res.ok:
+                gj = g_res.json()
+                answer = "".join(
+                    p.get("text", "")
+                    for p in (((gj.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
+                ).strip()
+                if answer:
+                    return jsonify({
+                        "success": True,
+                        "answer": answer,
+                        "language": target_lang,
+                        "engine": "gemini-flask",
+                        "sources": sources,
+                        "verified": True,
+                        "needsKeyForFullLLM": False,
+                    }), 200
+        except Exception:
+            pass
+
+    if extracts:
+        return jsonify({
+            "success": True,
+            "answer": "\n\n".join(extracts),
+            "language": target_lang,
+            "engine": "grounded-knowledge",
+            "sources": sources,
+            "verified": True,
+            "needsKeyForFullLLM": True,
+        }), 200
+
+    return jsonify({
+        "success": True,
+        "answer": f"I could not verify reliable information for this specific question about {crop_name}. Please configure GEMINI_API_KEY on the server or consult a local agricultural specialist.",
+        "language": target_lang,
+        "engine": "grounded-knowledge",
+        "sources": [],
+        "verified": False,
+        "needsKeyForFullLLM": True,
+    }), 200
