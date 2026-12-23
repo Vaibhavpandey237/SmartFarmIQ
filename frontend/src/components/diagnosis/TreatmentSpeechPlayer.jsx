@@ -1,47 +1,28 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Volume2, Play, Pause, Square, RotateCcw, Languages } from 'lucide-react';
 import { buildSpeechSegments } from '../../services/pesticidePrescriptionService';
+import { createSpeechController, stopAllSmartFarmSpeech } from '../../utils/speechPlayer';
 
 export default function TreatmentSpeechPlayer({ result, prescription, dosageCalc }) {
   const [lang, setLang] = useState('en'); // 'en' | 'hi'
   const [status, setStatus] = useState('idle'); // 'idle' | 'playing' | 'paused'
   const [activeSegmentIdx, setActiveSegmentIdx] = useState(-1);
-  const [voices, setVoices] = useState([]);
   const [showTranscript, setShowTranscript] = useState(false);
   const [ttsWarning, setTtsWarning] = useState('');
 
-  const cancelledRef = useRef(false);
-  const currentIdxRef = useRef(-1);
-
-  const isSupported =
-    typeof window !== 'undefined' &&
-    'speechSynthesis' in window &&
-    typeof window.SpeechSynthesisUtterance !== 'undefined';
+  const controllerRef = useRef(null);
 
   const segments = useMemo(
     () => buildSpeechSegments({ result, prescription, dosageCalc, lang }),
     [result, prescription, dosageCalc, lang]
   );
 
-  // Load browser speech voices
-  useEffect(() => {
-    if (!isSupported) return;
-    const loadVoices = () => {
-      const list = window.speechSynthesis.getVoices();
-      if (list && list.length > 0) setVoices(list);
-    };
-    loadVoices();
-    window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices);
-    return () => {
-      window.speechSynthesis.removeEventListener?.('voiceschanged', loadVoices);
-    };
-  }, [isSupported]);
-
   const stopSpeech = () => {
-    cancelledRef.current = true;
-    currentIdxRef.current = -1;
-    if (isSupported) {
-      window.speechSynthesis.cancel();
+    if (controllerRef.current) {
+      controllerRef.current.stop();
+      controllerRef.current = null;
+    } else {
+      stopAllSmartFarmSpeech();
     }
     setStatus('idle');
     setActiveSegmentIdx(-1);
@@ -52,36 +33,14 @@ export default function TreatmentSpeechPlayer({ result, prescription, dosageCalc
     stopSpeech();
     setTtsWarning('');
     return () => {
-      cancelledRef.current = true;
-      if (isSupported) {
-        window.speechSynthesis.cancel();
+      if (controllerRef.current) {
+        controllerRef.current.stop();
+        controllerRef.current = null;
       }
     };
   }, [result?.diagnosisId, lang]);
 
-  const pickVoiceForLang = (targetLang) => {
-    const availableVoices = voices.length ? voices : window.speechSynthesis.getVoices();
-    if (!availableVoices.length) return null;
-    if (targetLang === 'hi') {
-      return (
-        availableVoices.find((v) => v.lang.toLowerCase() === 'hi-in') ||
-        availableVoices.find((v) => v.lang.toLowerCase().startsWith('hi')) ||
-        null
-      );
-    }
-    return (
-      availableVoices.find((v) => v.lang.toLowerCase() === 'en-in') ||
-      availableVoices.find((v) => v.lang.toLowerCase() === 'en-us') ||
-      availableVoices.find((v) => v.lang.toLowerCase().startsWith('en')) ||
-      null
-    );
-  };
-
   const speakFromIndex = (startIndex) => {
-    if (!isSupported) {
-      setTtsWarning('Text-to-Speech is not supported in this browser.');
-      return;
-    }
     if (!segments.length || startIndex >= segments.length) {
       stopSpeech();
       return;
@@ -89,80 +48,53 @@ export default function TreatmentSpeechPlayer({ result, prescription, dosageCalc
 
     setTtsWarning('');
     setShowTranscript(true);
-    cancelledRef.current = false;
-    window.speechSynthesis.cancel();
 
-    const selectedVoice = pickVoiceForLang(lang);
-    if (lang === 'hi' && voices.length > 0 && !selectedVoice) {
-      setTtsWarning(
-        'Hindi voice pack not found on this device; reading with system default voice while highlighting Hindi text.'
-      );
-    }
+    const slice = segments.slice(startIndex).map((seg) => ({
+      text: seg.text,
+      lang
+    }));
 
-    const speakNext = (idx) => {
-      if (cancelledRef.current || idx >= segments.length) {
-        if (!cancelledRef.current) {
-          setStatus('idle');
+    const controller = createSpeechController({
+      segments: slice,
+      defaultLang: lang,
+      onSegmentStart: (offsetIdx) => {
+        setActiveSegmentIdx(startIndex + offsetIdx);
+      },
+      onStatusChange: (nextStatus) => {
+        setStatus(nextStatus);
+        if (nextStatus === 'idle') {
           setActiveSegmentIdx(-1);
-          currentIdxRef.current = -1;
+          controllerRef.current = null;
         }
-        return;
-      }
-
-      const seg = segments[idx];
-      const utterance = new window.SpeechSynthesisUtterance(seg.text);
-      utterance.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
-      utterance.rate = lang === 'hi' ? 0.94 : 0.98;
-      utterance.pitch = 1.0;
-      if (selectedVoice) {
-        utterance.voice = selectedVoice;
-      }
-
-      utterance.onstart = () => {
-        if (cancelledRef.current) return;
-        currentIdxRef.current = idx;
-        setActiveSegmentIdx(idx);
-        setStatus('playing');
-      };
-
-      utterance.onend = () => {
-        if (cancelledRef.current) return;
-        speakNext(idx + 1);
-      };
-
-      utterance.onerror = () => {
-        if (cancelledRef.current) return;
+      },
+      onWarning: (msg) => setTtsWarning(msg),
+      onComplete: () => {
         setStatus('idle');
         setActiveSegmentIdx(-1);
-      };
+        controllerRef.current = null;
+      }
+    });
 
-      currentIdxRef.current = idx;
-      setActiveSegmentIdx(idx);
-      setStatus('playing');
-      window.speechSynthesis.speak(utterance);
-    };
-
-    speakNext(startIndex);
+    controllerRef.current = controller;
+    controller.start();
   };
 
   const handleListenClick = () => {
-    if (status === 'paused') {
-      handleResume();
+    if (status === 'paused' && controllerRef.current) {
+      controllerRef.current.resume();
       return;
     }
     speakFromIndex(0);
   };
 
   const handlePause = () => {
-    if (!isSupported || status !== 'playing') return;
-    window.speechSynthesis.pause();
-    setStatus('paused');
+    if (status !== 'playing' || !controllerRef.current) return;
+    controllerRef.current.pause();
   };
 
   const handleResume = () => {
-    if (!isSupported || status !== 'paused') return;
-    window.speechSynthesis.resume();
-    setStatus('playing');
+    if (status !== 'paused' || !controllerRef.current) return;
+    controllerRef.current.resume();
   };
 
   if (!prescription) return null;
@@ -206,7 +138,7 @@ export default function TreatmentSpeechPlayer({ result, prescription, dosageCalc
             type="button"
             className="rx-listen-btn"
             onClick={handleListenClick}
-            disabled={!isSupported || status === 'playing'}
+            disabled={status === 'playing'}
           >
             <Volume2 size={16} />
             <span>
@@ -228,7 +160,7 @@ export default function TreatmentSpeechPlayer({ result, prescription, dosageCalc
           type="button"
           className="rx-ctrl-btn"
           onClick={() => speakFromIndex(0)}
-          disabled={!isSupported || status === 'playing'}
+          disabled={status === 'playing'}
           title="Play from start"
         >
           <Play size={14} /> Play
@@ -238,7 +170,7 @@ export default function TreatmentSpeechPlayer({ result, prescription, dosageCalc
           type="button"
           className="rx-ctrl-btn"
           onClick={handlePause}
-          disabled={!isSupported || status !== 'playing'}
+          disabled={status !== 'playing'}
           title="Pause speech"
         >
           <Pause size={14} /> Pause
@@ -248,7 +180,7 @@ export default function TreatmentSpeechPlayer({ result, prescription, dosageCalc
           type="button"
           className="rx-ctrl-btn"
           onClick={handleResume}
-          disabled={!isSupported || status !== 'paused'}
+          disabled={status !== 'paused'}
           title="Resume speech"
         >
           <RotateCcw size={14} /> Resume
@@ -258,7 +190,7 @@ export default function TreatmentSpeechPlayer({ result, prescription, dosageCalc
           type="button"
           className="rx-ctrl-btn rx-ctrl-stop"
           onClick={stopSpeech}
-          disabled={!isSupported || status === 'idle'}
+          disabled={status === 'idle'}
           title="Stop speech"
         >
           <Square size={14} /> Stop

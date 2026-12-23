@@ -56,6 +56,28 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 4500) {
   }
 }
 
+function expandSearchKeywords(question = '') {
+  const q = String(question || '').toLowerCase();
+  const extra = [];
+  if (/(paani|pani|sinchai|water|irrigat|पानी|सिंचाई)/i.test(q)) extra.push('irrigation water');
+  if (/(mitti|soil|ph|मिट्टी|भूमि)/i.test(q)) extra.push('soil');
+  if (/(khad|fertilizer|nutrient|urea|dap|npk|खाद|उर्वरक)/i.test(q)) extra.push('fertilizer');
+  if (/(mausam|jalvayu|climate|temp|garmi|sardi|मौसम|जलवायु|तापमान)/i.test(q)) extra.push('climate temperature');
+  if (/(dhoop|sun|sunlight|light|धूप|रोशनी)/i.test(q)) extra.push('sunlight cultivation');
+  if (/(katai|harvest|storage|upaj|yield|कटाई|भंडारण|उपज|पैदावार)/i.test(q)) extra.push('harvesting yield');
+  if (/(umar|age|lifespan|growth|fal|phool|उम्र|आयु|विकास|फल|फूल)/i.test(q)) extra.push('growth cultivation');
+  if (/(keeda|keet|pest|bimari|rog|कीट|रोग|बीमारी)/i.test(q)) extra.push('pests diseases');
+
+  const cleanTokens = String(question || '')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter((t) => t.length > 2)
+    .slice(0, 5)
+    .join(' ');
+
+  return `${cleanTokens} ${extra.join(' ')}`.trim();
+}
+
 /**
  * Retrieves grounded botanical & agricultural extracts from Wikipedia
  * for the identified plant and the farmer's open-ended question.
@@ -80,16 +102,10 @@ async function fetchExternalPlantKnowledge(plantName, scientificName, question, 
     }
   }
 
-  // 2. Topic-specific MediaWiki search combining plant + user's question keywords
-  const cleanTokens = String(question || '')
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
-    .split(/\s+/)
-    .filter((t) => t.length > 2)
-    .slice(0, 6)
-    .join(' ');
-
+  // 2. Topic-specific MediaWiki search combining plant + expanded English agricultural keywords
   const searchBase = scientificName || plantName;
-  const searchQuery = encodeURIComponent(`${searchBase} ${cleanTokens}`.trim());
+  const searchTerms = expandSearchKeywords(question);
+  const searchQuery = encodeURIComponent(`${searchBase} ${searchTerms}`.trim());
   const searchRes = await fetchJsonWithTimeout(
     `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${searchQuery}&srlimit=2&format=json&origin=*`
   );
@@ -268,7 +284,20 @@ async function callOpenAICompatible({ url, apiKey, model, systemPrompt, history,
   return { text, model };
 }
 
-function buildGroundedFallbackAnswer({
+async function translateTextToHindi(text = '') {
+  const clean = String(text || '').trim().slice(0, 1200);
+  if (!clean) return '';
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=hi&dt=t&q=${encodeURIComponent(clean)}`;
+    const data = await fetchJsonWithTimeout(url, {}, 4500);
+    if (Array.isArray(data) && Array.isArray(data[0])) {
+      return data[0].map((seg) => seg?.[0] || '').join('').trim();
+    }
+  } catch {}
+  return '';
+}
+
+async function buildGroundedFallbackAnswer({
   question,
   plantContext,
   externalExtracts,
@@ -283,23 +312,66 @@ function buildGroundedFallbackAnswer({
   // Check relevant verified internal context dynamically (not fixed Q&A pairs)
   if (
     plantContext.prescriptionSummary &&
-    /(pesticide|medicine|spray|dawai|dawa|chemical|fungicide|insecticide|cure|treat|ilaj|upchar|disease|bimari|dosage|dose|matra|phi|safety|suraksha)/i.test(qLower)
+    /(pesticide|medicine|spray|dawai|dawa|chemical|fungicide|insecticide|cure|treat|ilaj|upchar|disease|bimari|dosage|dose|matra|phi|safety|suraksha|दवा|कीटनाशक|छिड़काव|इलाज|बीमारी|खुराक|मात्रा)/i.test(qLower)
   ) {
-    parts.push(plantContext.prescriptionSummary);
-    if (plantContext.dosageSummary) parts.push(plantContext.dosageSummary);
-    if (plantContext.organicAlternative) parts.push(`Organic option: ${plantContext.organicAlternative}`);
+    if (targetLang === 'hi') {
+      parts.push(plantContext.prescriptionSummaryHi || plantContext.prescriptionSummary);
+      if (plantContext.dosageSummaryHi || plantContext.dosageSummary) {
+        parts.push(plantContext.dosageSummaryHi || plantContext.dosageSummary);
+      }
+      if (plantContext.organicAlternativeHi || plantContext.organicAlternative) {
+        parts.push(plantContext.organicAlternativeHi || plantContext.organicAlternative);
+      }
+    } else if (targetLang === 'hinglish') {
+      parts.push(plantContext.prescriptionSummaryHinglish || plantContext.prescriptionSummary);
+      if (plantContext.dosageSummaryHinglish || plantContext.dosageSummary) {
+        parts.push(plantContext.dosageSummaryHinglish || plantContext.dosageSummary);
+      }
+      if (plantContext.organicAlternative) {
+        parts.push(`Jaivik / Organic vikalp: ${plantContext.organicAlternative}`);
+      }
+    } else {
+      parts.push(plantContext.prescriptionSummary);
+      if (plantContext.dosageSummary) parts.push(plantContext.dosageSummary);
+      if (plantContext.organicAlternative) parts.push(`Organic option: ${plantContext.organicAlternative}`);
+    }
   }
 
-  if (notes.marketSummary && /(price|market|mandi|msp|rate|bhav|sell|profit|economic|income|kamai)/i.test(qLower)) {
-    parts.push(notes.marketSummary);
+  if (notes.marketSummary && /(price|market|mandi|msp|rate|bhav|sell|profit|economic|income|kamai|भाव|मंडी|बाजार|कीमत|मुनाफा)/i.test(qLower)) {
+    if (targetLang === 'hi') {
+      const tr = await translateTextToHindi(notes.marketSummary);
+      parts.push(tr || notes.marketSummary);
+    } else if (targetLang === 'hinglish') {
+      parts.push(`Bazaar aur MSP jankari: ${notes.marketSummary}`);
+    } else {
+      parts.push(notes.marketSummary);
+    }
   }
 
-  if (notes.soilSummary && /(soil|mitti|ph|clay|loam|sandy|alluvial|black|red)/i.test(qLower)) {
-    parts.push(notes.soilSummary);
+  if (notes.soilSummary && /(soil|mitti|ph|clay|loam|sandy|alluvial|black|red|मिट्टी|भूमि|जमीन)/i.test(qLower)) {
+    if (targetLang === 'hi') {
+      const tr = await translateTextToHindi(notes.soilSummary);
+      parts.push(tr || notes.soilSummary);
+    } else if (targetLang === 'hinglish') {
+      parts.push(`Mitti (Soil) jankari: ${notes.soilSummary}`);
+    } else {
+      parts.push(notes.soilSummary);
+    }
   }
 
   if (externalExtracts.length > 0) {
-    parts.push(externalExtracts.slice(0, 2).join('\n\n'));
+    const hiWiki = externalExtracts.find((e) => e.startsWith('[Hindi Wikipedia:'));
+    if (targetLang === 'hi') {
+      if (hiWiki) {
+        parts.push(hiWiki);
+      } else {
+        const cleanEn = externalExtracts[0].replace(/^\[[^\]]+\]\s*/, '');
+        const translated = await translateTextToHindi(cleanEn);
+        parts.push(translated ? `[सत्यापित जानकारी] ${translated}` : externalExtracts[0]);
+      }
+    } else {
+      parts.push(externalExtracts.slice(0, 2).join('\n\n'));
+    }
   }
 
   if (parts.length === 0) {
@@ -453,7 +525,7 @@ async function processPlantExpertRequest(body) {
   }
 
   // Grounded non-LLM synthesis from Wikipedia + verified agronomic context (never fabricates)
-  const fallback = buildGroundedFallbackAnswer({
+  const fallback = await buildGroundedFallbackAnswer({
     question,
     plantContext,
     externalExtracts: extracts,

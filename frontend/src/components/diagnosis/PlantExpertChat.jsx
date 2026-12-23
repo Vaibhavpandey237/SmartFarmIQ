@@ -18,39 +18,25 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { buildPlantExpertContext, askPlantExpert } from '../../services/plantExpertService';
+import { createSpeechController, stopAllSmartFarmSpeech } from '../../utils/speechPlayer';
 
-function cleanTextForSpeech(raw = '') {
-  return String(raw)
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\*([^*]+)\*/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/[•▪►▸]/g, '. ')
-    .replace(/\n{2,}/g, '. ')
-    .replace(/\n/g, '. ')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-}
-
-function splitSpeechChunks(text = '') {
-  const cleaned = cleanTextForSpeech(text);
-  if (!cleaned) return [];
-  const rawSentences = cleaned.split(/(?<=[.!?।])\s+/);
-  const chunks = [];
-  let buffer = '';
-
-  for (const s of rawSentences) {
-    if (!s) continue;
-    if ((buffer + ' ' + s).trim().length <= 180) {
-      buffer = (buffer ? buffer + ' ' : '') + s;
-    } else {
-      if (buffer) chunks.push(buffer);
-      buffer = s;
-    }
+function getWelcomeText(cropLabel, sciPart, diseasePart, lang) {
+  if (lang === 'hi') {
+    return (
+      `नमस्ते! मैं **${cropLabel}${sciPart}** के लिए आपका AI पौधा विशेषज्ञ हूँ।${diseasePart} ` +
+      `आप इस पौधे के बारे में कोई भी सवाल पूछ सकते हैं — जैसे विकास, सिंचाई/पानी, मिट्टी की तैयारी, खाद, फूल-फल, पौधे की उम्र, मौसम, धूप, कीट-रोग, कटाई, उपज या बाजार भाव — बोलकर या लिखकर पूछें।`
+    );
   }
-  if (buffer) chunks.push(buffer);
-  return chunks.length > 0 ? chunks : [cleaned];
+  if (lang === 'hinglish') {
+    return (
+      `Namaste! Main **${cropLabel}${sciPart}** ke liye aapka AI Plant Expert hoon.${diseasePart} ` +
+      `Aap is paudhe ke baare mein koi bhi sawal pooch sakte hain — growth, paani/sinchai, mitti, khad/fertilizer, phool-phal, umar, mausam, dhoop, bimari/ilaj, katai, upaj ya mandi bhav — mic se bolkar ya type karke poochein.`
+    );
+  }
+  return (
+    `Namaste! I am your AI Plant Expert for **${cropLabel}${sciPart}**.${diseasePart} ` +
+    `Ask me ANY question about this plant — growth, watering, soil preparation, fertilizers, flowering, lifespan, climate, harvesting, yield, market economics, or pest & disease management — by typing or using the microphone.`
+  );
 }
 
 export default function PlantExpertChat({
@@ -68,6 +54,7 @@ export default function PlantExpertChat({
   const cropLabel = plantContext?.cropName || 'this plant';
 
   const [language, setLanguage] = useState('auto'); // 'auto' | 'en' | 'hi' | 'hinglish'
+  const [micLang, setMicLang] = useState('hi-IN'); // 'hi-IN' | 'en-IN'
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -78,13 +65,14 @@ export default function PlantExpertChat({
   const [interimTranscript, setInterimTranscript] = useState('');
   const [micWarning, setMicWarning] = useState('');
   const recognitionRef = useRef(null);
+  const lastHeardRef = useRef('');
 
   // Voice Output (Text-to-Speech) state
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [ttsStatus, setTtsStatus] = useState('idle'); // 'idle' | 'playing' | 'paused'
+  const [ttsWarning, setTtsWarning] = useState('');
   const [activeMsgId, setActiveMsgId] = useState(null);
-  const [voices, setVoices] = useState([]);
-  const ttsCancelledRef = useRef(false);
+  const speechCtrlRef = useRef(null);
 
   // Optional API Key Drawer (only shown if user clicks key icon)
   const [showKeyConfig, setShowKeyConfig] = useState(false);
@@ -93,16 +81,21 @@ export default function PlantExpertChat({
   const messagesEndRef = useRef(null);
   const latestReqRef = useRef(0);
 
-  const isTtsSupported =
-    typeof window !== 'undefined' &&
-    'speechSynthesis' in window &&
-    typeof window.SpeechSynthesisUtterance !== 'undefined';
-
   const SpeechRecognitionCtor =
     typeof window !== 'undefined'
       ? window.SpeechRecognition || window.webkitSpeechRecognition
       : null;
   const isSttSupported = Boolean(SpeechRecognitionCtor);
+
+  // Sync default microphone language with selected expert language
+  useEffect(() => {
+    if (language === 'en') {
+      setMicLang('en-IN');
+    } else {
+      // hi-IN recognizes both Hindi and mixed Hinglish speech accurately
+      setMicLang('hi-IN');
+    }
+  }, [language]);
 
   // Initialize / reset conversation when a new plant diagnosis runs
   useEffect(() => {
@@ -111,6 +104,7 @@ export default function PlantExpertChat({
     stopListening();
     setErrorMsg('');
     setMicWarning('');
+    setTtsWarning('');
     setLastNeedsKey(false);
 
     const sciPart = plantContext.scientificName ? ` (${plantContext.scientificName})` : '';
@@ -123,29 +117,30 @@ export default function PlantExpertChat({
       {
         id: `welcome-${result?.diagnosisId || Date.now()}`,
         role: 'assistant',
-        text:
-          `Namaste! I am your AI Plant Expert for **${cropLabel}${sciPart}**.${diseasePart} ` +
-          `Ask me ANY question about this plant — growth, watering, soil preparation, fertilizers, flowering, lifespan, climate, harvesting, yield, market economics, or pest & disease management — by typing or using the microphone.`,
-        language: 'en',
+        text: getWelcomeText(cropLabel, sciPart, diseasePart, language),
+        language: language === 'auto' ? 'en' : language,
         engine: 'context-ready',
         sources: []
       }
     ]);
   }, [result?.diagnosisId]);
 
-  // Load TTS voices
+  // Update welcome greeting if user switches language before sending any question
   useEffect(() => {
-    if (!isTtsSupported) return;
-    const load = () => {
-      const list = window.speechSynthesis.getVoices();
-      if (list && list.length > 0) setVoices(list);
-    };
-    load();
-    window.speechSynthesis.addEventListener?.('voiceschanged', load);
-    return () => {
-      window.speechSynthesis.removeEventListener?.('voiceschanged', load);
-    };
-  }, [isTtsSupported]);
+    if (!plantContext || messages.length !== 1 || messages[0]?.engine !== 'context-ready') return;
+    const sciPart = plantContext.scientificName ? ` (${plantContext.scientificName})` : '';
+    const diseasePart =
+      plantContext.diseaseName && !prescription?.isHealthy
+        ? ` Current scan condition: ${plantContext.diseaseName}.`
+        : '';
+    setMessages([
+      {
+        ...messages[0],
+        text: getWelcomeText(cropLabel, sciPart, diseasePart, language),
+        language: language === 'auto' ? 'en' : language
+      }
+    ]);
+  }, [language]);
 
   // Scroll to bottom on new message
   useEffect(() => {
@@ -155,103 +150,77 @@ export default function PlantExpertChat({
   // Cleanup speech & recognition on unmount
   useEffect(() => {
     return () => {
-      ttsCancelledRef.current = true;
-      if (isTtsSupported) window.speechSynthesis.cancel();
+      if (speechCtrlRef.current) {
+        speechCtrlRef.current.stop();
+        speechCtrlRef.current = null;
+      }
       try {
         recognitionRef.current?.abort();
       } catch {}
     };
   }, []);
 
-  const pickVoice = (text, hintLang) => {
-    const list = voices.length ? voices : isTtsSupported ? window.speechSynthesis.getVoices() : [];
-    const hasDevanagari = /[\u0900-\u097F]/.test(text);
-    const useHindiVoice = hasDevanagari || hintLang === 'hi';
-
-    if (!list.length) return { voice: null, langTag: useHindiVoice ? 'hi-IN' : 'en-IN' };
-
-    if (useHindiVoice) {
-      const v =
-        list.find((item) => item.lang.toLowerCase() === 'hi-in') ||
-        list.find((item) => item.lang.toLowerCase().startsWith('hi')) ||
-        null;
-      return { voice: v, langTag: 'hi-IN' };
-    }
-
-    const v =
-      list.find((item) => item.lang.toLowerCase() === 'en-in') ||
-      list.find((item) => item.lang.toLowerCase() === 'en-us') ||
-      list.find((item) => item.lang.toLowerCase().startsWith('en')) ||
-      null;
-    return { voice: v, langTag: 'en-IN' };
-  };
-
   const stopSpeaking = () => {
-    ttsCancelledRef.current = true;
-    if (isTtsSupported) {
-      window.speechSynthesis.cancel();
+    if (speechCtrlRef.current) {
+      speechCtrlRef.current.stop();
+      speechCtrlRef.current = null;
+    } else {
+      stopAllSmartFarmSpeech();
     }
     setTtsStatus('idle');
     setActiveMsgId(null);
   };
 
   const speakMessage = (msg) => {
-    if (!isTtsSupported || !msg?.text) return;
-    const chunks = splitSpeechChunks(msg.text);
-    if (!chunks.length) return;
+    if (!msg?.text) return;
+    setTtsWarning('');
 
-    ttsCancelledRef.current = false;
-    window.speechSynthesis.cancel();
+    const msgLang =
+      msg.language && msg.language !== 'auto'
+        ? msg.language
+        : /[\u0900-\u097F]/.test(msg.text)
+          ? 'hi'
+          : language === 'hinglish'
+            ? 'hinglish'
+            : 'en';
 
-    const { voice, langTag } = pickVoice(msg.text, msg.language);
     setActiveMsgId(msg.id);
-    setTtsStatus('playing');
 
-    const speakNext = (idx) => {
-      if (ttsCancelledRef.current || idx >= chunks.length) {
-        if (!ttsCancelledRef.current) {
-          setTtsStatus('idle');
+    const controller = createSpeechController({
+      segments: [{ text: msg.text, lang: msgLang }],
+      defaultLang: msgLang,
+      onStatusChange: (nextStatus) => {
+        setTtsStatus(nextStatus);
+        if (nextStatus === 'idle') {
           setActiveMsgId(null);
+          speechCtrlRef.current = null;
         }
-        return;
+      },
+      onWarning: (warn) => setTtsWarning(warn),
+      onComplete: () => {
+        setTtsStatus('idle');
+        setActiveMsgId(null);
+        speechCtrlRef.current = null;
       }
+    });
 
-      const utter = new window.SpeechSynthesisUtterance(chunks[idx]);
-      utter.lang = langTag;
-      utter.rate = langTag === 'hi-IN' ? 0.94 : 0.98;
-      if (voice) utter.voice = voice;
-
-      utter.onend = () => {
-        if (!ttsCancelledRef.current) speakNext(idx + 1);
-      };
-      utter.onerror = () => {
-        if (!ttsCancelledRef.current) {
-          setTtsStatus('idle');
-          setActiveMsgId(null);
-        }
-      };
-
-      window.speechSynthesis.speak(utter);
-    };
-
-    speakNext(0);
+    speechCtrlRef.current = controller;
+    controller.start();
   };
 
   const handlePauseSpeech = () => {
-    if (!isTtsSupported || ttsStatus !== 'playing') return;
-    window.speechSynthesis.pause();
-    setTtsStatus('paused');
+    if (ttsStatus !== 'playing' || !speechCtrlRef.current) return;
+    speechCtrlRef.current.pause();
   };
 
   const handleResumeSpeech = () => {
-    if (!isTtsSupported || ttsStatus !== 'paused') return;
-    window.speechSynthesis.resume();
-    setTtsStatus('playing');
+    if (ttsStatus !== 'paused' || !speechCtrlRef.current) return;
+    speechCtrlRef.current.resume();
   };
 
   const handlePlayLatest = () => {
-    if (ttsStatus === 'paused') {
-      handleResumeSpeech();
+    if (ttsStatus === 'paused' && speechCtrlRef.current) {
+      speechCtrlRef.current.resume();
       return;
     }
     const targetMsg =
@@ -284,12 +253,13 @@ export default function PlantExpertChat({
     try {
       const recognition = new SpeechRecognitionCtor();
       recognitionRef.current = recognition;
-      recognition.lang = language === 'hi' ? 'hi-IN' : 'en-IN';
+      recognition.lang = micLang;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
       recognition.continuous = false;
 
       let finalSpoken = '';
+      lastHeardRef.current = '';
 
       recognition.onstart = () => {
         setIsListening(true);
@@ -306,9 +276,11 @@ export default function PlantExpertChat({
             interim += transcript;
           }
         }
-        setInterimTranscript(interim || finalSpoken);
-        if (finalSpoken) {
-          setInput(finalSpoken);
+        const combined = (finalSpoken + (interim ? ` ${interim}` : '')).trim();
+        lastHeardRef.current = combined;
+        setInterimTranscript(combined);
+        if (combined) {
+          setInput(combined);
         }
       };
 
@@ -327,13 +299,14 @@ export default function PlantExpertChat({
       recognition.onend = () => {
         setIsListening(false);
         setInterimTranscript('');
-        if (finalSpoken.trim()) {
-          handleSendQuestion(finalSpoken.trim());
+        const textToSend = (finalSpoken || lastHeardRef.current || '').trim();
+        if (textToSend) {
+          handleSendQuestion(textToSend);
         }
       };
 
       recognition.start();
-    } catch (err) {
+    } catch {
       setIsListening(false);
       setMicWarning('Could not start microphone. Please check browser permissions.');
     }
@@ -353,6 +326,7 @@ export default function PlantExpertChat({
 
     const reqId = ++latestReqRef.current;
     setErrorMsg('');
+    setTtsWarning('');
     setInput('');
     stopSpeaking();
 
@@ -407,6 +381,7 @@ export default function PlantExpertChat({
     stopSpeaking();
     stopListening();
     setErrorMsg('');
+    setTtsWarning('');
     setMessages((prev) => (prev.length > 0 ? [prev[0]] : []));
   };
 
@@ -485,7 +460,7 @@ export default function PlantExpertChat({
         </div>
       </div>
 
-      {/* Optional AI Key Config Drawer (when user wants client-side Gemini fallback without server env) */}
+      {/* Optional AI Key Config Drawer */}
       {showKeyConfig && onUpdateApiKey && (
         <div className="rx-expert-key-box">
           <div className="rx-expert-key-row">
@@ -520,7 +495,7 @@ export default function PlantExpertChat({
           type="button"
           className="rx-ctrl-btn"
           onClick={handlePlayLatest}
-          disabled={!isTtsSupported || !lastAssistantMsg || ttsStatus === 'playing'}
+          disabled={!lastAssistantMsg || ttsStatus === 'playing'}
           title="Play AI response"
         >
           <Play size={14} /> Play
@@ -529,7 +504,7 @@ export default function PlantExpertChat({
           type="button"
           className="rx-ctrl-btn"
           onClick={handlePauseSpeech}
-          disabled={!isTtsSupported || ttsStatus !== 'playing'}
+          disabled={ttsStatus !== 'playing'}
           title="Pause AI voice"
         >
           <Pause size={14} /> Pause
@@ -538,7 +513,7 @@ export default function PlantExpertChat({
           type="button"
           className="rx-ctrl-btn"
           onClick={handleResumeSpeech}
-          disabled={!isTtsSupported || ttsStatus !== 'paused'}
+          disabled={ttsStatus !== 'paused'}
           title="Resume AI voice"
         >
           <RotateCcw size={14} /> Resume
@@ -547,11 +522,24 @@ export default function PlantExpertChat({
           type="button"
           className="rx-ctrl-btn rx-ctrl-stop"
           onClick={stopSpeaking}
-          disabled={!isTtsSupported || ttsStatus === 'idle'}
+          disabled={ttsStatus === 'idle'}
           title="Stop AI voice"
         >
           <Square size={14} /> Stop
         </button>
+
+        {isSttSupported && (
+          <button
+            type="button"
+            className="rx-ctrl-btn"
+            onClick={() => setMicLang((prev) => (prev === 'hi-IN' ? 'en-IN' : 'hi-IN'))}
+            title="Switch microphone speech recognition language (Hindi/Hinglish vs English)"
+            style={{ marginLeft: 'auto' }}
+          >
+            <Mic size={13} color="var(--accent-teal)" />
+            <span>Mic: {micLang === 'hi-IN' ? 'Hindi / Hinglish' : 'English'}</span>
+          </button>
+        )}
 
         {ttsStatus !== 'idle' && (
           <span className="rx-expert-audio-pill">
@@ -577,7 +565,6 @@ export default function PlantExpertChat({
                     type="button"
                     className="rx-expert-speak-mini"
                     onClick={() => speakMessage(msg)}
-                    disabled={!isTtsSupported}
                     title="Listen to this answer"
                   >
                     <Volume2 size={13} /> Listen
@@ -629,7 +616,7 @@ export default function PlantExpertChat({
           <span className="rx-listening-dot" />
           <div style={{ flex: 1 }}>
             <strong>
-              Listening ({language === 'hi' ? 'Hindi hi-IN' : 'English / Hinglish en-IN'})...
+              Listening ({micLang === 'hi-IN' ? 'Hindi / Hinglish' : 'English'})...
             </strong>
             <span className="rx-listening-interim">
               {interimTranscript || 'Speak your question clearly about this plant...'}
@@ -641,10 +628,10 @@ export default function PlantExpertChat({
         </div>
       )}
 
-      {(micWarning || errorMsg) && (
+      {(micWarning || errorMsg || ttsWarning) && (
         <div className="rx-expert-alert">
           <AlertCircle size={15} />
-          <span>{micWarning || errorMsg}</span>
+          <span>{micWarning || errorMsg || ttsWarning}</span>
         </div>
       )}
 

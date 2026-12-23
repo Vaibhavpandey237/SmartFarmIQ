@@ -15,8 +15,12 @@ export function buildPlantExpertContext({ result, prescription, dosageCalc }) {
   const diseaseName = prescription?.diseaseName || result.recommendations?.display_name || result.topPrediction || '';
 
   let prescriptionSummary = null;
+  let prescriptionSummaryHi = null;
+  let prescriptionSummaryHinglish = null;
   if (prescription?.isHealthy) {
     prescriptionSummary = 'Crop foliage is healthy; no chemical pesticide spray required.';
+    prescriptionSummaryHi = 'फसल की पत्तियाँ स्वस्थ हैं; किसी रासायनिक कीटनाशक के छिड़काव की आवश्यकता नहीं है।';
+    prescriptionSummaryHinglish = 'Fasal ki pattiyan swasth hain; kisi chemical pesticide spray ki zaroorat nahi hai.';
   } else if (prescription?.dosageVerified && prescription?.pesticideName) {
     const brands = (prescription.verifiedBrands || []).map((b) => `${b.brandName} (${b.manufacturer})`).join(', ');
     prescriptionSummary =
@@ -24,19 +28,42 @@ export function buildPlantExpertContext({ result, prescription, dosageCalc }) {
       `Verified Dosage: ${prescription.dosageSpec?.displayText}. ` +
       `${brands ? `Verified Brands: ${brands}. ` : ''}` +
       `PHI: ${prescription.safety?.phi}; REI: ${prescription.safety?.rei}; Max: ${prescription.safety?.maxApplications}.`;
+    prescriptionSummaryHi =
+      `सी.आई.बी.आर.सी. प्रमाणित दवा: ${prescription.pesticideName} (${prescription.activeIngredient})। ` +
+      `प्रमाणित खुराक: ${prescription.dosageSpec?.displayTextHi || prescription.dosageSpec?.displayText}। ` +
+      `${brands ? `प्रमाणित ब्रांड: ${brands}। ` : ''}` +
+      `सुरक्षा: ${prescription.safety?.phiHi || prescription.safety?.phi}; ${prescription.safety?.reiHi || prescription.safety?.rei}; ${prescription.safety?.maxApplicationsHi || prescription.safety?.maxApplications}।`;
+    prescriptionSummaryHinglish =
+      `CIBRC Verified Dawai: ${prescription.pesticideName} (${prescription.activeIngredient}). ` +
+      `Sahi Matra: ${prescription.dosageSpec?.displayText}. ` +
+      `${brands ? `Verified Brands: ${brands}. ` : ''}` +
+      `Savdhani: ${prescription.safety?.phi}; ${prescription.safety?.rei}; ${prescription.safety?.maxApplications}.`;
   } else if (prescription && !prescription.dosageVerified) {
     prescriptionSummary = 'Dosage verification required. Consult an agricultural expert.';
+    prescriptionSummaryHi = 'खुराक सत्यापन आवश्यक है। कृपया कृषि विशेषज्ञ से परामर्श लें।';
+    prescriptionSummaryHinglish = 'Dosage verification zaroori hai. Kripya krishi visheshagya (agricultural expert) se salah lein.';
   }
 
   let dosageSummary = null;
+  let dosageSummaryHi = null;
+  let dosageSummaryHinglish = null;
   if (dosageCalc) {
     dosageSummary =
       `For ${dosageCalc.landArea} ${dosageCalc.areaUnitLabel}, total solution: ${dosageCalc.totalWaterLitres} Litres, ` +
       `total pesticide: ${dosageCalc.formattedPesticide} (~${dosageCalc.knapsackTanks} x ${dosageCalc.tankSizeLitres}L tanks).`;
+    dosageSummaryHi =
+      `${dosageCalc.landArea} ${dosageCalc.areaUnitLabelHi || dosageCalc.areaUnitLabel} खेत के लिए कुल पानी: ${dosageCalc.totalWaterLitres} लीटर, ` +
+      `कुल दवा: ${dosageCalc.formattedPesticide} (लगभग ${dosageCalc.knapsackTanks} टंकी, 16 लीटर प्रति टंकी)।`;
+    dosageSummaryHinglish =
+      `${dosageCalc.landArea} ${dosageCalc.areaUnitLabel} ke liye kul pani: ${dosageCalc.totalWaterLitres} Litres, ` +
+      `kul dawai: ${dosageCalc.formattedPesticide} (lagbhag ${dosageCalc.knapsackTanks} tanki, 16L per tank).`;
   }
 
   const organicAlternative = prescription?.organicAlternative
     ? `${prescription.organicAlternative.name} (${prescription.organicAlternative.dosage})`
+    : null;
+  const organicAlternativeHi = prescription?.organicAlternative
+    ? `जैविक विकल्प: ${prescription.organicAlternative.name} (${prescription.organicAlternative.dosage})`
     : null;
 
   // Match verified MSP / Mandi records if available for this crop
@@ -90,8 +117,13 @@ export function buildPlantExpertContext({ result, prescription, dosageCalc }) {
     healthScore: result.healthScore,
     confidencePct: result.confidencePct,
     prescriptionSummary,
+    prescriptionSummaryHi,
+    prescriptionSummaryHinglish,
     organicAlternative,
+    organicAlternativeHi,
     dosageSummary,
+    dosageSummaryHi,
+    dosageSummaryHinglish,
     internalAgronomyNotes: {
       marketSummary,
       soilSummary
