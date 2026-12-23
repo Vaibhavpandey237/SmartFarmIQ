@@ -100,129 +100,136 @@ export default function DiagnosisUploadPage({
           </div>
         </div>
 
-        {/* 1. AI VISION ENGINE SELECTION / STATUS */}
-        <div className="diag-config-box">
-          <div
-            onClick={() => setShowAiConfig(!showAiConfig)}
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Sparkles size={16} color="var(--accent-green)" />
-              <span style={{ fontSize: '0.86rem', fontWeight: 700 }}>
-                AI Vision Engine:{' '}
-                <strong style={{ color: activeEngine === 'gemini' || (useGeminiVision && geminiApiKey.trim()) ? '#38BDF8' : 'var(--accent-green)' }}>
-                  {useGeminiVision && geminiApiKey.trim()
-                    ? '🌐 Google Gemini Multimodal Vision'
-                    : '⚡ Edge Multi-Spectral ML (100% Offline)'}
-                </strong>
-              </span>
+        {/* 1 & 2. SETUP GRID: AI VISION ENGINE + TARGET CROP */}
+        <div className="diag-setup-grid">
+          {/* 1. AI VISION ENGINE SELECTION / STATUS */}
+          <div className="diag-config-box">
+            <div
+              onClick={() => setShowAiConfig(!showAiConfig)}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', gap: '0.5rem' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Sparkles size={16} color="var(--accent-green)" style={{ flexShrink: 0 }} />
+                <span style={{ fontSize: '0.86rem', fontWeight: 700 }}>
+                  AI Vision Engine:{' '}
+                  <strong style={{ color: activeEngine === 'gemini' || (useGeminiVision && geminiApiKey.trim()) ? '#0284C7' : 'var(--accent-green)' }}>
+                    {useGeminiVision && geminiApiKey.trim()
+                      ? '🌐 Google Gemini Multimodal Vision'
+                      : '⚡ Edge Multi-Spectral ML (100% Offline)'}
+                  </strong>
+                </span>
+              </div>
+              {showAiConfig ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </div>
-            {showAiConfig ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+
+            {showAiConfig ? (
+              <div style={{ marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: '1px solid var(--bg-card-border)', fontSize: '0.82rem' }}>
+                <p style={{ color: 'var(--text-muted)', marginBottom: '0.5rem' }}>
+                  SmartFarmIQ operates in dual-mode: <strong>Edge ML Engine</strong> works offline with 0 latency. You can also connect <strong>Google Gemini Multimodal Vision</strong> for universal recognition.
+                </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                  <Key size={15} color="var(--text-muted)" />
+                  <input
+                    type="password"
+                    placeholder="Paste Google AI Studio Gemini API Key (Optional)"
+                    value={geminiApiKey}
+                    onChange={(e) => setGeminiApiKey(e.target.value)}
+                    style={{
+                      flex: 1,
+                      padding: '0.45rem 0.65rem',
+                      borderRadius: '6px',
+                      border: '1px solid var(--bg-card-border)',
+                      background: 'var(--bg-card)',
+                      color: 'var(--text-main)',
+                      fontSize: '0.8rem'
+                    }}
+                  />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={useGeminiVision}
+                      onChange={(e) => setUseGeminiVision(e.target.checked)}
+                    />
+                    Enable Gemini Multimodal Vision when online
+                  </label>
+                  <a
+                    href="https://aistudio.google.com/app/apikey"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: 'var(--accent-teal)', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '0.2rem' }}
+                  >
+                    Get Free Key <ExternalLink size={10} />
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.45rem', marginBottom: 0 }}>
+                Dual-mode engine ready: instant on-device multi-spectral detection with optional Gemini Vision API support.
+              </p>
+            )}
           </div>
 
-          {showAiConfig && (
-            <div style={{ marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: '1px solid var(--bg-card-border)', fontSize: '0.82rem' }}>
-              <p style={{ color: 'var(--text-muted)', marginBottom: '0.5rem' }}>
-                SmartFarmIQ operates in dual-mode: <strong>Edge ML Engine</strong> works offline with 0 latency. You can also connect <strong>Google Gemini Multimodal Vision</strong> for universal recognition.
-              </p>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                <Key size={15} color="var(--text-muted)" />
-                <input
-                  type="password"
-                  placeholder="Paste Google AI Studio Gemini API Key (Optional)"
-                  value={geminiApiKey}
-                  onChange={(e) => setGeminiApiKey(e.target.value)}
-                  style={{
-                    flex: 1,
-                    padding: '0.45rem 0.65rem',
-                    borderRadius: '6px',
-                    border: '1px solid var(--bg-card-border)',
-                    background: 'var(--bg-card)',
-                    color: 'var(--text-color)',
-                    fontSize: '0.8rem'
-                  }}
-                />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={useGeminiVision}
-                    onChange={(e) => setUseGeminiVision(e.target.checked)}
-                  />
-                  Enable Gemini Multimodal Vision when online
-                </label>
-                <a
-                  href="https://aistudio.google.com/app/apikey"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: 'var(--accent-teal)', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '0.2rem' }}
-                >
-                  Get Free Key <ExternalLink size={10} />
-                </a>
-              </div>
-            </div>
-          )}
-        </div>
+          {/* 2. TARGET CROP / PLANT SPECIES DROPDOWN */}
+          <div className="diag-crop-box">
+            <label htmlFor="target-crop-select" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.88rem', fontWeight: 700, marginBottom: '0.45rem', color: 'var(--text-main)' }}>
+              <Sprout size={16} color="var(--accent-green)" /> Target Crop / Plant Species (फसल या पौधा चुनें):
+            </label>
+            <select
+              id="target-crop-select"
+              value={targetCrop}
+              onChange={(e) => onTargetCropChange(e.target.value)}
+              className="diag-crop-select"
+            >
+              <option value="auto">🔍 Auto-Detect Crop Species (स्वचालित AI पहचान)</option>
 
-        {/* 2. TARGET CROP / PLANT SPECIES DROPDOWN */}
-        <div className="diag-crop-box">
-          <label htmlFor="target-crop-select" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.88rem', fontWeight: 700, marginBottom: '0.4rem', color: 'var(--text-color)' }}>
-            <Sprout size={16} color="var(--accent-green)" /> Target Crop / Plant Species (फसल या पौधा चुनें):
-          </label>
-          <select
-            id="target-crop-select"
-            value={targetCrop}
-            onChange={(e) => onTargetCropChange(e.target.value)}
-            className="diag-crop-select"
-          >
-            <option value="auto">🔍 Auto-Detect Crop Species (स्वचालित AI पहचान)</option>
+              <optgroup label="🌾 Cereals & Grains (अनाज व धान्य)">
+                <option value="rice">🌾 Rice / Paddy (धान)</option>
+                <option value="wheat">🌾 Wheat (गेहूं)</option>
+                <option value="corn">🌽 Corn / Maize (मक्का)</option>
+              </optgroup>
 
-            <optgroup label="🌾 Cereals & Grains (अनाज व धान्य)">
-              <option value="rice">🌾 Rice / Paddy (धान)</option>
-              <option value="wheat">🌾 Wheat (गेहूं)</option>
-              <option value="corn">🌽 Corn / Maize (मक्का)</option>
-            </optgroup>
+              <optgroup label="🍅 Vegetables & Greens (सब्जियां)">
+                <option value="tomato">🍅 Tomato (टमाटर)</option>
+                <option value="potato">🥔 Potato (आलू)</option>
+                <option value="pepper">🌶️ Chilli & Pepper (मिर्च / शिमला मिर्च)</option>
+                <option value="brinjal">🍆 Brinjal / Eggplant (बैंगन)</option>
+                <option value="onion">🧅 Onion & Garlic (प्याज़ व लहसुन)</option>
+              </optgroup>
 
-            <optgroup label="🍅 Vegetables & Greens (सब्जियां)">
-              <option value="tomato">🍅 Tomato (टमाटर)</option>
-              <option value="potato">🥔 Potato (आलू)</option>
-              <option value="pepper">🌶️ Chilli & Pepper (मिर्च / शिमला मिर्च)</option>
-              <option value="brinjal">🍆 Brinjal / Eggplant (बैंगन)</option>
-              <option value="onion">🧅 Onion & Garlic (प्याज़ व लहसुन)</option>
-            </optgroup>
+              <optgroup label="🥭 Fruits & Orchards (फल व बागवानी)">
+                <option value="mango">🥭 Mango (आम)</option>
+                <option value="banana">🍌 Banana (केला)</option>
+                <option value="citrus">🍊 Citrus & Lemon (नींबू / संतरा)</option>
+                <option value="apple">🍎 Apple (सेब)</option>
+                <option value="grape">🍇 Grape (अंगूर)</option>
+                <option value="papaya">🍈 Papaya (पपीता)</option>
+                <option value="guava">🍐 Guava (अमरूद)</option>
+              </optgroup>
 
-            <optgroup label="🥭 Fruits & Orchards (फल व बागवानी)">
-              <option value="mango">🥭 Mango (आम)</option>
-              <option value="banana">🍌 Banana (केला)</option>
-              <option value="citrus">🍊 Citrus & Lemon (नींबू / संतरा)</option>
-              <option value="apple">🍎 Apple (सेब)</option>
-              <option value="grape">🍇 Grape (अंगूर)</option>
-              <option value="papaya">🍈 Papaya (पपीता)</option>
-              <option value="guava">🍐 Guava (अमरूद)</option>
-            </optgroup>
+              <optgroup label="🌿 Cash Crops & Plantations (नकदी फसलें)">
+                <option value="cotton">🌿 Cotton (कपास)</option>
+                <option value="sugarcane">🎋 Sugarcane (गन्ना)</option>
+                <option value="tea">🍵 Tea (चाय)</option>
+                <option value="coffee">☕ Coffee (कॉफ़ी)</option>
+                <option value="soybean">🌱 Soybean (सोयाबीन)</option>
+              </optgroup>
 
-            <optgroup label="🌿 Cash Crops & Plantations (नकदी फसलें)">
-              <option value="cotton">🌿 Cotton (कपास)</option>
-              <option value="sugarcane">🎋 Sugarcane (गन्ना)</option>
-              <option value="tea">🍵 Tea (चाय)</option>
-              <option value="coffee">☕ Coffee (कॉफ़ी)</option>
-              <option value="soybean">🌱 Soybean (सोयाबीन)</option>
-            </optgroup>
+              <optgroup label="🍃 Sacred & Medicinal Plants (औषधीय पौधे)">
+                <option value="neem">🌿 Neem (नीम)</option>
+                <option value="tulsi">🍃 Tulsi / Holy Basil (तुलसी)</option>
+              </optgroup>
 
-            <optgroup label="🍃 Sacred & Medicinal Plants (औषधीय पौधे)">
-              <option value="neem">🌿 Neem (नीम)</option>
-              <option value="tulsi">🍃 Tulsi / Holy Basil (तुलसी)</option>
-            </optgroup>
-
-            <optgroup label="🌹 Flowers & Ornamentals (फूल व सजावटी पौधे)">
-              <option value="rose">🌹 Rose (गुलाब)</option>
-              <option value="houseplant">🪴 Houseplants & Ornamentals (घरेलू व सजावटी पौधे)</option>
-            </optgroup>
-          </select>
-          <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.35rem', marginBottom: 0 }}>
-            💡 <strong>Exact Crop Guarantee:</strong> Auto-Detect automatically identifies any leaf via visual morphology, or pick a species above to lock diagnosis.
-          </p>
+              <optgroup label="🌹 Flowers & Ornamentals (फूल व सजावटी पौधे)">
+                <option value="rose">🌹 Rose (गुलाब)</option>
+                <option value="houseplant">🪴 Houseplants & Ornamentals (घरेलू व सजावटी पौधे)</option>
+              </optgroup>
+            </select>
+            <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.35rem', marginBottom: 0 }}>
+              💡 <strong>Exact Crop Guarantee:</strong> Auto-Detect identifies any leaf automatically, or pick a species to lock diagnosis.
+            </p>
+          </div>
         </div>
 
         {/* VALIDATION / ERROR ALERT (Preserves uploaded image!) */}
@@ -401,21 +408,19 @@ export default function DiagnosisUploadPage({
                   Drag & drop here, choose from gallery, or snap live with your device camera
                 </span>
 
-                <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                <div className="diag-upload-actions">
                   <button
                     type="button"
-                    className="btn-secondary"
+                    className="btn-secondary diag-source-btn"
                     onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.68rem 1.2rem', fontSize: '0.88rem' }}
                   >
                     <Upload size={16} /> 📁 Browse Files / Gallery
                   </button>
 
                   <button
                     type="button"
-                    className="btn-primary"
+                    className="btn-primary diag-source-btn diag-source-btn-primary"
                     onClick={(e) => { e.stopPropagation(); startCamera(); }}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.68rem 1.25rem', fontSize: '0.88rem', fontWeight: 700 }}
                   >
                     <Camera size={16} /> 📷 Open Camera (लाइव फोटो लें)
                   </button>
@@ -423,18 +428,8 @@ export default function DiagnosisUploadPage({
                   {onOpenEsp32Cam && (
                     <button
                       type="button"
-                      className="btn-secondary"
+                      className="btn-secondary diag-source-btn diag-source-btn-iot"
                       onClick={(e) => { e.stopPropagation(); onOpenEsp32Cam(); }}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.4rem',
-                        padding: '0.68rem 1.2rem',
-                        fontSize: '0.88rem',
-                        borderColor: 'var(--accent-green)',
-                        color: 'var(--accent-green)',
-                        background: 'rgba(16, 185, 129, 0.1)'
-                      }}
                     >
                       <Camera size={16} /> 📡 ESP32-CAM Live
                     </button>
@@ -457,11 +452,10 @@ export default function DiagnosisUploadPage({
         )}
 
         {/* 7 & 8. RUN AI DIAGNOSIS & TREATMENT + RESET BUTTONS */}
-        <div style={{ display: 'flex', gap: '1rem', marginTop: '1.25rem', flexWrap: 'wrap' }}>
+        <div className="diag-submit-row">
           <button
             type="button"
-            className="btn-primary"
-            style={{ flex: 1, minWidth: '220px', padding: '0.9rem', justifyContent: 'center', fontSize: '0.96rem' }}
+            className="btn-primary diag-run-btn"
             disabled={!selectedFile || loading || !!imageError}
             onClick={onAnalyze}
           >
@@ -479,12 +473,11 @@ export default function DiagnosisUploadPage({
           {selectedFile && (
             <button
               type="button"
-              className="btn-secondary"
+              className="btn-secondary diag-reset-btn"
               disabled={loading}
               onClick={onReset}
-              style={{ padding: '0.9rem 1.35rem' }}
             >
-              Reset
+              <RotateCcw size={16} /> Reset
             </button>
           )}
         </div>

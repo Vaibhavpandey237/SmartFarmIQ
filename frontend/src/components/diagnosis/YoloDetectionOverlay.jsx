@@ -52,11 +52,11 @@ export default function YoloDetectionOverlay({
             </span>
           )}
           <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-            Status: <strong style={{ color: totalLesions === 0 ? '#10B981' : '#F8FAFC' }}>
+            Status: <strong style={{ color: totalLesions === 0 ? '#10B981' : '#EF4444' }}>
               {totalLesions === 0 ? 'No Pathological Lesions' : `${totalLesions} Lesions (${affectedPct}% Surface Affected)`}
             </strong>
             {yoloData?.opencv_rendered && (
-              <span style={{ marginLeft: '6px', color: '#38BDF8', fontSize: '0.72rem' }}>
+              <span style={{ marginLeft: '6px', color: '#0284C7', fontSize: '0.72rem' }}>
                 • OpenCV Rendered
               </span>
             )}
@@ -178,8 +178,8 @@ export default function YoloDetectionOverlay({
             onMouseEnter={() => setHoveredIndex(i)}
             onMouseLeave={() => setHoveredIndex(null)}
             style={{
-              background: hoveredIndex === i ? 'rgba(30, 41, 59, 0.9)' : 'rgba(15, 23, 42, 0.6)',
-              border: `1px solid ${hoveredIndex === i ? (b.color || '#EF4444') : 'var(--border-color)'}`,
+              background: hoveredIndex === i ? 'var(--input-bg)' : 'var(--bg-card)',
+              border: `1px solid ${hoveredIndex === i ? (b.color || '#EF4444') : 'var(--bg-card-border)'}`,
               borderRadius: '6px',
               padding: '0.25rem 0.55rem',
               fontSize: '0.74rem',
