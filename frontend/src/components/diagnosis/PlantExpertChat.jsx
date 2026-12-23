@@ -44,7 +44,9 @@ export default function PlantExpertChat({
   prescription,
   dosageCalc,
   userApiKey = '',
-  onUpdateApiKey
+  onUpdateApiKey,
+  persistedSession,
+  onPersistSession
 }) {
   const plantContext = useMemo(
     () => buildPlantExpertContext({ result, prescription, dosageCalc }),
@@ -53,9 +55,13 @@ export default function PlantExpertChat({
 
   const cropLabel = plantContext?.cropName || 'this plant';
 
-  const [language, setLanguage] = useState('auto'); // 'auto' | 'en' | 'hi' | 'hinglish'
+  const [language, setLanguage] = useState(() => persistedSession?.language || 'auto'); // 'auto' | 'en' | 'hi' | 'hinglish'
   const [micLang, setMicLang] = useState('hi-IN'); // 'hi-IN' | 'en-IN'
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState(() =>
+    persistedSession?.diagnosisId === result?.diagnosisId && Array.isArray(persistedSession?.messages)
+      ? persistedSession.messages
+      : []
+  );
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -97,7 +103,7 @@ export default function PlantExpertChat({
     }
   }, [language]);
 
-  // Initialize / reset conversation when a new plant diagnosis runs
+  // Initialize / restore conversation when diagnosis result changes
   useEffect(() => {
     if (!plantContext) return;
     stopSpeaking();
@@ -107,13 +113,23 @@ export default function PlantExpertChat({
     setTtsWarning('');
     setLastNeedsKey(false);
 
+    if (
+      persistedSession?.diagnosisId === result?.diagnosisId &&
+      Array.isArray(persistedSession?.messages) &&
+      persistedSession.messages.length > 0
+    ) {
+      setMessages(persistedSession.messages);
+      if (persistedSession.language) setLanguage(persistedSession.language);
+      return;
+    }
+
     const sciPart = plantContext.scientificName ? ` (${plantContext.scientificName})` : '';
     const diseasePart =
       plantContext.diseaseName && !prescription?.isHealthy
         ? ` Current scan condition: ${plantContext.diseaseName}.`
         : '';
 
-    setMessages([
+    const initial = [
       {
         id: `welcome-${result?.diagnosisId || Date.now()}`,
         role: 'assistant',
@@ -122,8 +138,20 @@ export default function PlantExpertChat({
         engine: 'context-ready',
         sources: []
       }
-    ]);
+    ];
+    setMessages(initial);
   }, [result?.diagnosisId]);
+
+  // Sync conversation back to parent session store so Page 1 <-> Page 2 navigation keeps full chat history
+  useEffect(() => {
+    if (onPersistSession && result?.diagnosisId && messages.length > 0) {
+      onPersistSession({
+        diagnosisId: result.diagnosisId,
+        language,
+        messages
+      });
+    }
+  }, [messages, language, result?.diagnosisId]);
 
   // Update welcome greeting if user switches language before sending any question
   useEffect(() => {

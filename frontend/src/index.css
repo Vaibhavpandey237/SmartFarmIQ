@@ -3230,3 +3230,302 @@ body {
     display: none;
   }
 }
+
+/* =========================================================================
+   TWO-PAGE PLANT DIAGNOSIS & RESULTS WORKFLOW
+   ========================================================================= */
+
+.diagnosis-two-page-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 100%;
+}
+
+.diag-page-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.9rem 1.25rem;
+}
+
+.diag-results-nav-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+}
+
+.diag-stepper {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.diag-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.38rem 0.78rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border: 1px solid var(--bg-card-border);
+  background: var(--input-bg);
+  color: var(--text-muted);
+}
+
+button.diag-step-pill {
+  cursor: pointer;
+}
+
+button.diag-step-pill.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.diag-step-pill.is-active {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.48);
+  color: var(--accent-green);
+}
+
+.diag-step-pill.is-completed {
+  background: rgba(20, 184, 166, 0.12);
+  border-color: rgba(20, 184, 166, 0.38);
+  color: var(--accent-teal);
+}
+
+.diag-step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(16, 185, 129, 0.18);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.diag-step-sep {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.diag-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.48rem 0.9rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  width: auto;
+  margin: 0;
+}
+
+/* Page 1: Focused Upload Card */
+.diag-upload-card {
+  max-width: 820px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.diag-upload-header {
+  margin-bottom: 1rem;
+}
+
+.diag-config-box {
+  margin-bottom: 1rem;
+  padding: 0.8rem 0.95rem;
+  background: var(--input-bg);
+  border-radius: 12px;
+  border: 1px solid var(--bg-card-border);
+}
+
+.diag-crop-box {
+  margin-bottom: 1.15rem;
+  padding: 0.9rem 1rem;
+  background: var(--input-bg);
+  border-radius: 12px;
+  border: 1px solid var(--bg-card-border);
+}
+
+.diag-crop-select {
+  width: 100%;
+  padding: 0.68rem 0.85rem;
+  border-radius: 9px;
+  border: 1px solid var(--bg-card-border);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.diag-loading-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.38);
+  font-size: 0.86rem;
+}
+
+.diag-loading-banner strong {
+  display: block;
+  color: var(--accent-green);
+}
+
+.diag-loading-banner span {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* Page 2: Results & AI Assistant Layout */
+.diag-results-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+  margin-bottom: 1.1rem;
+  border-bottom: 1px solid var(--bg-card-border);
+}
+
+.diag-crop-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.85rem;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  border-radius: 999px;
+}
+
+.diag-engine-tag {
+  font-size: 0.78rem;
+  padding: 0.28rem 0.65rem;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.diag-engine-tag.is-gemini {
+  color: #38BDF8;
+  background: rgba(56, 189, 248, 0.15);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.diag-engine-tag.is-edge {
+  color: var(--accent-green);
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.diag-results-top-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.05fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.diag-summary-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.diag-field-kicker {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.diag-metric-pill {
+  font-size: 0.82rem;
+  background: var(--input-bg);
+  border: 1px solid var(--bg-card-border);
+  padding: 0.22rem 0.6rem;
+  border-radius: 6px;
+  color: var(--text-main);
+}
+
+.diag-meta-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.diag-meta-item {
+  background: var(--input-bg);
+  border: 1px solid var(--bg-card-border);
+  border-radius: 10px;
+  padding: 0.7rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.diag-meta-label {
+  font-size: 0.71rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.diag-meta-value {
+  font-size: 0.88rem;
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.diag-vision-panel {
+  background: var(--input-bg);
+  border: 1px solid var(--bg-card-border);
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+}
+
+.diag-vision-panel > div {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.diag-products-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 960px) {
+  .diag-results-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .diag-page-nav {
+    padding: 0.75rem 0.9rem;
+  }
+
+  .diag-step-arrow {
+    display: none;
+  }
+
+  .diag-meta-cards {
+    grid-template-columns: 1fr;
+  }
+}

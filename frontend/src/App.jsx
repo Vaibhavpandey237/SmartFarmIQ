@@ -54,7 +54,7 @@ export default function App() {
     return defaultUser;
   });
 
-  // Navigation State with URL param/hash support and localStorage persistence
+  // Navigation State with URL param/hash support (Defaults to Page 1: Plant Diagnosis)
   const [activeTab, setActiveTab] = useState(() => {
     try {
       const urlParams = new URLSearchParams(window.location.search);
@@ -62,9 +62,9 @@ export default function App() {
       if (tabParam) return tabParam;
       const hash = window.location.hash.replace('#', '');
       if (hash) return hash;
-      return localStorage.getItem('plant_active_tab') || 'soilsense';
+      return 'diagnose';
     } catch (e) {
-      return 'soilsense';
+      return 'diagnose';
     }
   });
   const [moreDropdownOpen, setMoreDropdownOpen] = useState(false);
@@ -207,7 +207,7 @@ export default function App() {
 
   // 🔒 STRICT LOGIN PORTAL
   if (!user) {
-    return <AuthPortal onLoginSuccess={(loggedInUser) => { setUser(loggedInUser); setActiveTab('dashboard'); }} />;
+    return <AuthPortal onLoginSuccess={(loggedInUser) => { setUser(loggedInUser); setActiveTab('diagnose'); }} />;
   }
 
   // 🔓 AUTHENTICATED APPLICATION
