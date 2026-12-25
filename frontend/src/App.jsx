@@ -28,30 +28,22 @@ export default function App() {
   // Theme State
   const [theme, setTheme] = useState(localStorage.getItem('plant_theme') || 'dark');
 
-  // Auth State
-  // Auth State (Defaults to Demo Farmer to prevent any blank screen or login lockout)
+  // Auth State — strict login required; never auto-login with a default user
   const [user, setUser] = useState(() => {
     try {
       const savedUser = localStorage.getItem('plant_user');
       const savedToken = localStorage.getItem('plant_token');
+      if (savedToken === 'demo_token_auto') {
+        localStorage.removeItem('plant_user');
+        localStorage.removeItem('plant_token');
+        return null;
+      }
       if (savedUser && savedToken) {
         const parsed = JSON.parse(savedUser);
         if (parsed && typeof parsed === 'object') return parsed;
       }
     } catch (e) {}
-
-    // Safe default demo farmer user
-    const defaultUser = {
-      name: 'Farmer Vaibhav',
-      username: 'farmer_vaibhav',
-      email: 'farmer@smartfarmiq.ai',
-      role: 'USER'
-    };
-    try {
-      localStorage.setItem('plant_user', JSON.stringify(defaultUser));
-      localStorage.setItem('plant_token', 'demo_token_auto');
-    } catch (e) {}
-    return defaultUser;
+    return null;
   });
 
   // Navigation State with URL param/hash support (Defaults to Page 1: Plant Diagnosis)

@@ -43,6 +43,9 @@ export default function AuthPortal({ onLoginSuccess }) {
         body: JSON.stringify({ identifier: authIdentifier, password: authPassword }),
       });
 
+      if (response.status === 404 || response.status >= 500) {
+        throw new Error('Auth backend offline');
+      }
       const data = await response.json();
 
       if (response.ok && data.success) {
@@ -100,6 +103,9 @@ export default function AuthPortal({ onLoginSuccess }) {
         body: JSON.stringify({ fullName: authFullName, username: authUsername, email: authEmail, password: authPassword }),
       });
 
+      if (response.status === 404 || response.status >= 500) {
+        throw new Error('Auth backend offline');
+      }
       const data = await response.json();
 
       if (response.ok && data.success) {
