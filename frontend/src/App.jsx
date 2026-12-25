@@ -28,16 +28,15 @@ export default function App() {
   // Theme State
   const [theme, setTheme] = useState(localStorage.getItem('plant_theme') || 'dark');
 
-  // Auth State — strict login required; never auto-login with a default user
+  // Startup Login Gate — always show Login page when opening the app in a fresh window/session
   const [user, setUser] = useState(() => {
     try {
-      const savedUser = localStorage.getItem('plant_user');
-      const savedToken = localStorage.getItem('plant_token');
-      if (savedToken === 'demo_token_auto') {
-        localStorage.removeItem('plant_user');
-        localStorage.removeItem('plant_token');
-        return null;
-      }
+      // Remove any legacy persistent localStorage auto-login tokens
+      localStorage.removeItem('plant_user');
+      localStorage.removeItem('plant_token');
+
+      const savedUser = sessionStorage.getItem('plant_user');
+      const savedToken = sessionStorage.getItem('plant_token');
       if (savedUser && savedToken) {
         const parsed = JSON.parse(savedUser);
         if (parsed && typeof parsed === 'object') return parsed;
@@ -176,6 +175,8 @@ export default function App() {
 
   const handleLogout = () => {
     setUser(null);
+    sessionStorage.removeItem('plant_token');
+    sessionStorage.removeItem('plant_user');
     localStorage.removeItem('plant_token');
     localStorage.removeItem('plant_user');
   };

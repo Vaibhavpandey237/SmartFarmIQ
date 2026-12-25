@@ -49,8 +49,8 @@ export default function AuthPortal({ onLoginSuccess }) {
       const data = await response.json();
 
       if (response.ok && data.success) {
-        localStorage.setItem('plant_token', data.token);
-        localStorage.setItem('plant_user', JSON.stringify(data.user));
+        sessionStorage.setItem('plant_token', data.token);
+        sessionStorage.setItem('plant_user', JSON.stringify(data.user));
         onLoginSuccess(data.user);
       } else {
         setAuthError(data.message || 'Invalid username or password.');
@@ -65,8 +65,8 @@ export default function AuthPortal({ onLoginSuccess }) {
           role: authIdentifier.toLowerCase().includes('admin') ? 'ADMIN' : 'USER'
         };
         const token = 'jwt_token_' + Date.now();
-        localStorage.setItem('plant_token', token);
-        localStorage.setItem('plant_user', JSON.stringify(userData));
+        sessionStorage.setItem('plant_token', token);
+        sessionStorage.setItem('plant_user', JSON.stringify(userData));
         onLoginSuccess(userData);
       } else {
         setAuthError('Invalid username or password.');
@@ -109,8 +109,8 @@ export default function AuthPortal({ onLoginSuccess }) {
       const data = await response.json();
 
       if (response.ok && data.success) {
-        localStorage.setItem('plant_token', data.token);
-        localStorage.setItem('plant_user', JSON.stringify(data.user));
+        sessionStorage.setItem('plant_token', data.token);
+        sessionStorage.setItem('plant_user', JSON.stringify(data.user));
         onLoginSuccess(data.user);
       } else {
         setAuthError(data.message || 'Registration failed.');
@@ -123,8 +123,8 @@ export default function AuthPortal({ onLoginSuccess }) {
         role: 'USER'
       };
       const token = 'jwt_token_' + Date.now();
-      localStorage.setItem('plant_token', token);
-      localStorage.setItem('plant_user', JSON.stringify(userData));
+      sessionStorage.setItem('plant_token', token);
+      sessionStorage.setItem('plant_user', JSON.stringify(userData));
       onLoginSuccess(userData);
     } finally {
       setAuthSubmitting(false);
@@ -223,8 +223,8 @@ export default function AuthPortal({ onLoginSuccess }) {
                     email: 'farmer@smartfarmiq.ai',
                     role: 'USER'
                   };
-                  localStorage.setItem('plant_token', 'demo_token_' + Date.now());
-                  localStorage.setItem('plant_user', JSON.stringify(demoUser));
+                  sessionStorage.setItem('plant_token', 'demo_token_' + Date.now());
+                  sessionStorage.setItem('plant_user', JSON.stringify(demoUser));
                   onLoginSuccess(demoUser);
                 }}
               >
